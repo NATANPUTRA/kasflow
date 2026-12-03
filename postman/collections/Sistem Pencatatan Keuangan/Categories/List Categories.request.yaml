@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{base_url}}/categories?is_active=1"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{employee_token}}
+queryParams:
+  is_active: "1"
+order: 1000

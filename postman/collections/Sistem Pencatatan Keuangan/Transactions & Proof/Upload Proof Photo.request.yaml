@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{base_url}}/transactions/{{transaction_id}}/proof"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{employee_token}}
+body:
+  type: formdata
+  content:
+    - type: file
+      key: proof
+      src:
+        - ""
+order: 4000

@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{base_url}}/transactions"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{employee_token}}
+body:
+  type: json
+  content: |-
+    {
+      "category_id": 4,
+      "type": "expense",
+      "amount": "250000.00",
+      "description": "Pembelian kertas A4 dan tinta printer",
+      "transaction_date": "2026-12-02"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (res.data && res.data.id) { pm.collectionVariables.set('transaction_id', res.data.id); }
+    language: text/javascript
+order: 1000

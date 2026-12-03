@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: f07c6a39-4ca8-4335-8d57-89e60581c498
+
+localResources:
+  collections:
+    - ../docs/backend/Sistem Pencatatan Keuangan - PT Digital Mahadata Prima
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/Sistem Pencatatan Keuangan: 053d8791-bbbe-4f75-a7b3-113199f90e4e

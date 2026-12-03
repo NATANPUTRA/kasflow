@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{base_url}}/users"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{admin_token}}
+body:
+  type: json
+  content: |-
+    {
+      "name": "Siti Aminah",
+      "email": "siti@digitalmahadata.co.id",
+      "password": "PasswordKuat123",
+      "password_confirmation": "PasswordKuat123",
+      "role": "employee",
+      "is_active": true
+    }
+order: 2000

@@ -1,0 +1,16 @@
+name: Local
+values:
+  - key: base_url
+    value: 'http://localhost:8000/api'
+    enabled: true
+  - key: email
+    value: ''
+    enabled: true
+  - key: password
+    value: ''
+    type: secret
+    enabled: true
+  - key: token
+    value: ''
+    type: secret
+    enabled: true
