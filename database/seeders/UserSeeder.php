@@ -15,14 +15,14 @@ class UserSeeder extends Seeder
     {
         $users = [
             [
-                'name' => 'Admin Keuangan',
+                'name' => 'Admin',
                 'email' => 'admin@example.com',
                 'password' => Hash::make('password123'),
                 'role' => User::ROLE_ADMIN,
                 'is_active' => true,
             ],
             [
-                'name' => 'Budi Santoso',
+                'name' => 'User',
                 'email' => 'testuser@example.com',
                 'password' => Hash::make('password123'),
                 'role' => User::ROLE_EMPLOYEE,
