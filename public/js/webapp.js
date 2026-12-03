@@ -2,6 +2,8 @@
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
   const state = { token: localStorage.getItem('kasflow_token'), user: JSON.parse(localStorage.getItem('kasflow_user') || 'null'), page: 'dashboard', transactions: [], categories: [], users: [], dashboard: null, report: null, pageNo: 1, meta: null, filters: {}, chart: null };
+  let autoRefreshTimer = null;
+  let autoRefreshBusy = false;
   const money = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n || 0));
   const formatAmount = value => {
     const digits = String(value ?? '').replace(/\D/g, '');
@@ -106,6 +108,7 @@
         state.page = 'dashboard';
 
         await renderShell();
+        startAutoRefresh();
         toast('Login berhasil. Selamat datang!');
       } catch (err) {
         toast(err.message, true);
@@ -131,7 +134,8 @@
 
     return base;
   }
-    function shell() {
+
+  function shell() {
     const name = esc(state.user?.name || 'Pengguna');
     return `<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="brand"><div class="brand-mark"><i class="bi bi-wallet2"></i></div><div class="brand-name">Kas<span>Flow</span></div></div><div class="nav-label">MENU UTAMA</div><nav class="nav-list">${navItems().map(([id, icon, label]) => `<a href="#${id}" class="nav-link ${state.page === id ? 'active' : ''}" data-page="${id}"><i class="bi bi-${icon}"></i>${label}</a>`).join('')}</nav><div class="sidebar-bottom"><div class="user-mini"><div class="avatar">${initials(name)}</div><div style="min-width:0;flex:1"><strong>${name}</strong><small>${isAdmin() ? 'Administrator' : 'Karyawan'}</small></div><button class="icon-btn" id="logout-btn" title="Keluar"><i class="bi bi-box-arrow-right"></i></button></div></div></aside><div class="overlay" id="overlay"></div><main class="main"><header class="topbar"><div class="top-left"><button class="icon-btn mobile-menu" id="menu-btn"><i class="bi bi-list"></i></button><div><div class="page-heading">${pageTitle()}</div><div class="page-sub">Sistem informasi pemasukan dan pengeluaran</div></div></div><div class="top-actions"><span class="hide-mobile" style="font-size:11px;color:var(--muted)">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><div class="user-mini"><div class="avatar">${initials(name)}</div><div><strong>${name}</strong><small>${isAdmin() ? 'Admin' : 'Karyawan'}</small></div></div></div></header><section class="content" id="page-content"><div class="empty-state"><i class="bi bi-arrow-repeat"></i><strong>Memuat data...</strong></div></section></main></div>`;
   }
@@ -194,8 +198,7 @@
 
   function dashboardPage(root) {
     return loadDashboard().then(() => {
-      const d = state.dashboard || {};
-      root.innerHTML = `<div class="welcome"><div><h1>Halo, ${esc(state.user?.name?.split(' ')[0] || 'Pengguna')}! 👋</h1><p>Berikut ringkasan keuangan ${isAdmin() ? 'perusahaan' : 'akun'} saat ini.</p></div><button class="btn btn-primary" id="quick-add"><i class="bi bi-plus-lg"></i> Catat transaksi</button></div><div class="stats-grid"><div class="stat-card"><div class="stat-top">Total Pemasukan <span class="stat-icon green"><i class="bi bi-arrow-down-left"></i></span></div><div class="stat-value">${money(d.total_income)}</div><div class="stat-foot">Akumulasi pemasukan</div></div><div class="stat-card"><div class="stat-top">Total Pengeluaran <span class="stat-icon red"><i class="bi bi-arrow-up-right"></i></span></div><div class="stat-value">${money(d.total_expense)}</div><div class="stat-foot">Akumulasi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Saldo Bersih <span class="stat-icon blue"><i class="bi bi-wallet2"></i></span></div><div class="stat-value">${money(d.balance)}</div><div class="stat-foot">Pemasukan dikurangi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Jumlah Transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(d.total_transactions || 0).toLocaleString('id-ID')}</div><div class="stat-foot">Total transaksi tercatat</div></div></div><div class="dashboard-grid"><div class="panel"><div class="panel-head"><div><div class="panel-title">Aktivitas transaksi</div><div class="panel-sub">Ringkasan transaksi terbaru</div></div><div class="legend"><span><i class="dot" style="background:#45a77c"></i>Pemasukan</span><span><i class="dot" style="background:#ed9a91"></i>Pengeluaran</span></div></div><div class="chart-wrap" id="chart-area">${chartMarkup(state.transactions)}</div></div><div class="panel"><div class="panel-head"><div><div class="panel-title">Akses cepat</div><div class="panel-sub">Pilih aktivitas yang ingin dilakukan</div></div></div><div class="quick-actions"><button class="quick-action" data-quick="income"><i class="bi bi-plus-circle"></i><strong>Tambah pemasukan</strong><small>Catat uang masuk</small></button><button class="quick-action" data-quick="expense"><i class="bi bi-dash-circle"></i><strong>Tambah pengeluaran</strong><small>Catat uang keluar</small></button><button class="quick-action" data-goto="transactions"><i class="bi bi-clock-history"></i><strong>Riwayat transaksi</strong><small>Lihat catatan transaksi</small></button><button class="quick-action" data-goto="${isAdmin() ? 'reports' : 'transactions'}"><i class="bi bi-file-earmark-bar-graph"></i><strong>${isAdmin() ? 'Lihat laporan' : 'Aktivitas saya'}</strong><small>${isAdmin() ? 'Ringkasan keuangan' : 'Riwayat aktivitas'}</small></button></div></div></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Aktivitas keuangan yang baru dicatat</div></div><button class="btn btn-light btn-sm" id="see-all">Lihat semua <i class="bi bi-arrow-right"></i></button></div>${transactionTable(state.transactions, false)}</div>`;
+      const d = state.dashboard || {};      root.innerHTML = `<div class="welcome"><div><h1>Halo, ${esc(state.user?.name?.split(' ')[0] || 'Pengguna')}! 👋</h1><p>Berikut ringkasan keuangan ${isAdmin() ? 'perusahaan' : 'akun'} saat ini.</p></div><button class="btn btn-primary" id="quick-add"><i class="bi bi-plus-lg"></i> Catat transaksi</button></div><div class="stats-grid"><div class="stat-card"><div class="stat-top">Total Pemasukan <span class="stat-icon green"><i class="bi bi-arrow-down-left"></i></span></div><div class="stat-value">${money(d.total_income)}</div><div class="stat-foot">Akumulasi pemasukan</div></div><div class="stat-card"><div class="stat-top">Total Pengeluaran <span class="stat-icon red"><i class="bi bi-arrow-up-right"></i></span></div><div class="stat-value">${money(d.total_expense)}</div><div class="stat-foot">Akumulasi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Saldo Bersih <span class="stat-icon blue"><i class="bi bi-wallet2"></i></span></div><div class="stat-value">${money(d.balance)}</div><div class="stat-foot">Pemasukan dikurangi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Jumlah Transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(d.total_transactions || 0).toLocaleString('id-ID')}</div><div class="stat-foot">Total transaksi tercatat</div></div></div><div class="dashboard-grid"><div class="panel"><div class="panel-head"><div><div class="panel-title">Aktivitas transaksi</div><div class="panel-sub">Ringkasan transaksi terbaru</div></div><div class="legend"><span><i class="dot" style="background:#45a77c"></i>Pemasukan</span><span><i class="dot" style="background:#ed9a91"></i>Pengeluaran</span></div></div><div class="chart-wrap" id="chart-area">${chartMarkup(state.transactions)}</div></div><div class="panel"><div class="panel-head"><div><div class="panel-title">Akses cepat</div><div class="panel-sub">Pilih aktivitas yang ingin dilakukan</div></div></div><div class="quick-actions"><button class="quick-action" data-quick="income"><i class="bi bi-plus-circle"></i><strong>Tambah pemasukan</strong><small>Catat uang masuk</small></button><button class="quick-action" data-quick="expense"><i class="bi bi-dash-circle"></i><strong>Tambah pengeluaran</strong><small>Catat uang keluar</small></button><button class="quick-action" data-goto="transactions"><i class="bi bi-clock-history"></i><strong>Riwayat transaksi</strong><small>Lihat catatan transaksi</small></button><button class="quick-action" data-goto="${isAdmin() ? 'reports' : 'transactions'}"><i class="bi bi-file-earmark-bar-graph"></i><strong>${isAdmin() ? 'Lihat laporan' : 'Aktivitas saya'}</strong><small>${isAdmin() ? 'Ringkasan keuangan' : 'Riwayat aktivitas'}</small></button></div></div></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Aktivitas keuangan yang baru dicatat</div></div><button class="btn btn-light btn-sm" id="see-all">Lihat semua <i class="bi bi-arrow-right"></i></button></div>${transactionTable(state.transactions, false)}</div>`;
       document.getElementById('quick-add').onclick = () => openTransactionModal();
       document.getElementById('see-all').onclick = () => go('transactions');
       root.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => openTransactionModal(b.dataset.quick));
@@ -223,7 +226,8 @@
     const max = Math.max(1, ...months.flatMap(m => [m.income, m.expense]));
     return `<div class="chart-bars">${months.map(m => `<div class="bar-group"><div class="bar-pair"><div class="bar income" style="height:${Math.max(2, m.income / max * 100)}%" title="${money(m.income)}"></div><div class="bar expense" style="height:${Math.max(2, m.expense / max * 100)}%" title="${money(m.expense)}"></div></div><span class="bar-label">${m.label}</span></div>`).join('')}</div>`;
   }
-    async function transactionsPage(root) {
+
+  async function transactionsPage(root) {
     const params = new URLSearchParams({ per_page: 15, page: state.pageNo, ...state.filters });
     const res = await api(`/transactions?${params}`);
     state.transactions = getData(res) || [];
@@ -263,9 +267,9 @@
   }
 
   function bindTableActions(root) {
-    root.querySelectorAll('[data-proof]').forEach(b => b.onclick = () => showProof(b.dataset.proof));
     root.querySelectorAll('[data-edit-tx]').forEach(b => b.onclick = () => editTransaction(b.dataset.editTx));
     root.querySelectorAll('[data-delete-tx]').forEach(b => b.onclick = () => deleteTransaction(b.dataset.deleteTx));
+    root.querySelectorAll('[data-proof]').forEach(b => b.onclick = () => showProof(b.dataset.proof));
   }
 
   async function getCategories() {
@@ -276,7 +280,7 @@
 
   async function categoriesPage(root) {
     const cats = await getCategories();
-    root.innerHTML = `<div class="welcome"><div><h1>Kategori</h1><p>Kelola kategori untuk mengelompokkan pemasukan dan pengeluaran.</p></div><button class="btn btn-primary" id="add-category"><i class="bi bi-plus-lg"></i> Tambah kategori</button></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Daftar kategori</div><div class="panel-sub">${cats.length} kategori aktif</div></div></div><div class="table-wrap"><table><thead><tr><th>Nama kategori</th><th>Jenis</th><th>Deskripsi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${cats.length ? cats.map(c => `<tr><td><strong>${esc(c.name)}</strong></td><td><span class="type-pill ${c.type}">${c.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</span></td><td>${esc(c.description || '-')}</td><td><span class="status-pill ${c.is_active ? 'active' : 'inactive'}">${c.is_active ? 'Aktif' : 'Nonaktif'}</span></td><td><button class="btn btn-light btn-sm" data-edit-cat="${c.id}"><i class="bi bi-pencil"></i> Edit</button> <button class="btn btn-danger btn-sm" data-delete-cat="${c.id}"><i class="bi bi-trash"></i></button></td></tr>`).join('') : '<tr><td colspan="5"><div class="empty-state">Belum ada kategori.</div></td></tr>'}</tbody></table></div></div>`;
+    root.innerHTML = `<div class="welcome"><div><h1>Kategori</h1><p>Kelola kategori pemasukan dan pengeluaran.</p></div><button class="btn btn-primary" id="add-category"><i class="bi bi-plus-lg"></i> Tambah kategori</button></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Daftar kategori</div><div class="panel-sub">${cats.length} kategori tersedia</div></div></div><div class="table-wrap"><table><thead><tr><th>Nama kategori</th><th>Jenis</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${cats.map(c => `<tr><td><strong>${esc(c.name)}</strong></td><td>${c.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</td><td><span class="status-pill ${c.is_active ? 'active' : 'inactive'}">${c.is_active ? 'Aktif' : 'Nonaktif'}</span></td><td><button class="btn btn-light btn-sm" data-edit-cat="${c.id}"><i class="bi bi-pencil"></i> Edit</button> <button class="btn btn-danger btn-sm" data-delete-cat="${c.id}"><i class="bi bi-trash"></i></button></td></tr>`).join('') || '<tr><td colspan="4">Belum ada kategori</td></tr>'}</tbody></table></div></div>`;
 
     document.getElementById('add-category').onclick = () => openCategoryModal();
     root.querySelectorAll('[data-edit-cat]').forEach(b => b.onclick = () => openCategoryModal(cats.find(c => c.id == b.dataset.editCat)));
@@ -319,9 +323,7 @@
     };
     document.getElementById('export-report').onclick = () => exportCSV(tx);
     bindTableActions(root);
-  }
-
-  function exportCSV(rows) {
+  }  function exportCSV(rows) {
     const head = ['Tanggal', 'Jenis', 'Keterangan', 'Kategori', 'Pengguna', 'Nominal'];
     const lines = [head, ...rows.map(t => [
       t.transaction_date,
@@ -523,11 +525,45 @@
     };
   }
 
+  function startAutoRefresh() {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+
+    if (!state.token || !isAdmin()) return;
+
+    autoRefreshTimer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (autoRefreshBusy) return;
+      if (!['dashboard', 'transactions'].includes(state.page)) return;
+      if (document.getElementById('modal-root')) return;
+
+      const active = document.activeElement;
+      if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
+
+      const root = document.getElementById('page-content');
+      if (!root) return;
+
+      autoRefreshBusy = true;
+
+      try {
+        await renderPage();
+      } catch (error) {
+        console.warn('Auto-refresh gagal:', error);
+      } finally {
+        autoRefreshBusy = false;
+      }
+    }, 5000);
+  }
+
   async function refreshCurrent() {
     await renderShell();
   }
 
   async function logout(callApi = true) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+    autoRefreshBusy = false;
+
     try {
       if (callApi && state.token) await api('/logout', { method: 'POST' });
     } catch (e) { }
@@ -552,6 +588,7 @@
       const hash = location.hash.replace('#', '');
       state.page = navItems().some(x => x[0] === hash) ? hash : 'dashboard';
       await renderShell();
+      startAutoRefresh();
     } catch (e) {
       logout(false);
     }
