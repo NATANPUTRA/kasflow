@@ -198,7 +198,8 @@
 
   function dashboardPage(root) {
     return loadDashboard().then(() => {
-      const d = state.dashboard || {};      root.innerHTML = `<div class="welcome"><div><h1>Halo, ${esc(state.user?.name?.split(' ')[0] || 'Pengguna')}! 👋</h1><p>Berikut ringkasan keuangan ${isAdmin() ? 'perusahaan' : 'akun'} saat ini.</p></div><button class="btn btn-primary" id="quick-add"><i class="bi bi-plus-lg"></i> Catat transaksi</button></div><div class="stats-grid"><div class="stat-card"><div class="stat-top">Total Pemasukan <span class="stat-icon green"><i class="bi bi-arrow-down-left"></i></span></div><div class="stat-value">${money(d.total_income)}</div><div class="stat-foot">Akumulasi pemasukan</div></div><div class="stat-card"><div class="stat-top">Total Pengeluaran <span class="stat-icon red"><i class="bi bi-arrow-up-right"></i></span></div><div class="stat-value">${money(d.total_expense)}</div><div class="stat-foot">Akumulasi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Saldo Bersih <span class="stat-icon blue"><i class="bi bi-wallet2"></i></span></div><div class="stat-value">${money(d.balance)}</div><div class="stat-foot">Pemasukan dikurangi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Jumlah Transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(d.total_transactions || 0).toLocaleString('id-ID')}</div><div class="stat-foot">Total transaksi tercatat</div></div></div><div class="dashboard-grid"><div class="panel"><div class="panel-head"><div><div class="panel-title">Aktivitas transaksi</div><div class="panel-sub">Ringkasan transaksi terbaru</div></div><div class="legend"><span><i class="dot" style="background:#45a77c"></i>Pemasukan</span><span><i class="dot" style="background:#ed9a91"></i>Pengeluaran</span></div></div><div class="chart-wrap" id="chart-area">${chartMarkup(state.transactions)}</div></div><div class="panel"><div class="panel-head"><div><div class="panel-title">Akses cepat</div><div class="panel-sub">Pilih aktivitas yang ingin dilakukan</div></div></div><div class="quick-actions"><button class="quick-action" data-quick="income"><i class="bi bi-plus-circle"></i><strong>Tambah pemasukan</strong><small>Catat uang masuk</small></button><button class="quick-action" data-quick="expense"><i class="bi bi-dash-circle"></i><strong>Tambah pengeluaran</strong><small>Catat uang keluar</small></button><button class="quick-action" data-goto="transactions"><i class="bi bi-clock-history"></i><strong>Riwayat transaksi</strong><small>Lihat catatan transaksi</small></button><button class="quick-action" data-goto="${isAdmin() ? 'reports' : 'transactions'}"><i class="bi bi-file-earmark-bar-graph"></i><strong>${isAdmin() ? 'Lihat laporan' : 'Aktivitas saya'}</strong><small>${isAdmin() ? 'Ringkasan keuangan' : 'Riwayat aktivitas'}</small></button></div></div></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Aktivitas keuangan yang baru dicatat</div></div><button class="btn btn-light btn-sm" id="see-all">Lihat semua <i class="bi bi-arrow-right"></i></button></div>${transactionTable(state.transactions, false)}</div>`;
+      const d = state.dashboard || {};
+      root.innerHTML = `<div class="welcome"><div><h1>Halo, ${esc(state.user?.name?.split(' ')[0] || 'Pengguna')}! 👋</h1><p>Berikut ringkasan keuangan ${isAdmin() ? 'perusahaan' : 'akun'} saat ini.</p></div><button class="btn btn-primary" id="quick-add"><i class="bi bi-plus-lg"></i> Catat transaksi</button></div><div class="stats-grid"><div class="stat-card"><div class="stat-top">Total Pemasukan <span class="stat-icon green"><i class="bi bi-arrow-down-left"></i></span></div><div class="stat-value">${money(d.total_income)}</div><div class="stat-foot">Akumulasi pemasukan</div></div><div class="stat-card"><div class="stat-top">Total Pengeluaran <span class="stat-icon red"><i class="bi bi-arrow-up-right"></i></span></div><div class="stat-value">${money(d.total_expense)}</div><div class="stat-foot">Akumulasi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Saldo Bersih <span class="stat-icon blue"><i class="bi bi-wallet2"></i></span></div><div class="stat-value">${money(d.balance)}</div><div class="stat-foot">Pemasukan dikurangi pengeluaran</div></div><div class="stat-card"><div class="stat-top">Jumlah Transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(d.total_transactions || 0).toLocaleString('id-ID')}</div><div class="stat-foot">Total transaksi tercatat</div></div></div><div class="dashboard-grid"><div class="panel"><div class="panel-head"><div><div class="panel-title">Aktivitas transaksi</div><div class="panel-sub">Ringkasan transaksi terbaru</div></div><div class="legend"><span><i class="dot" style="background:#45a77c"></i>Pemasukan</span><span><i class="dot" style="background:#ed9a91"></i>Pengeluaran</span></div></div><div class="chart-wrap" id="chart-area">${chartMarkup(state.transactions)}</div></div><div class="panel"><div class="panel-head"><div><div class="panel-title">Akses cepat</div><div class="panel-sub">Pilih aktivitas yang ingin dilakukan</div></div></div><div class="quick-actions"><button class="quick-action" data-quick="income"><i class="bi bi-plus-circle"></i><strong>Tambah pemasukan</strong><small>Catat uang masuk</small></button><button class="quick-action" data-quick="expense"><i class="bi bi-dash-circle"></i><strong>Tambah pengeluaran</strong><small>Catat uang keluar</small></button><button class="quick-action" data-goto="transactions"><i class="bi bi-clock-history"></i><strong>Riwayat transaksi</strong><small>Lihat catatan transaksi</small></button><button class="quick-action" data-goto="${isAdmin() ? 'reports' : 'transactions'}"><i class="bi bi-file-earmark-bar-graph"></i><strong>${isAdmin() ? 'Lihat laporan' : 'Aktivitas saya'}</strong><small>${isAdmin() ? 'Ringkasan keuangan' : 'Riwayat aktivitas'}</small></button></div></div></div><div class="panel table-panel"><div class="table-toolbar"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Aktivitas keuangan yang baru dicatat</div></div><button class="btn btn-light btn-sm" id="see-all">Lihat semua <i class="bi bi-arrow-right"></i></button></div>${transactionTable(state.transactions, false)}</div>`;
       document.getElementById('quick-add').onclick = () => openTransactionModal();
       document.getElementById('see-all').onclick = () => go('transactions');
       root.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => openTransactionModal(b.dataset.quick));
@@ -323,7 +324,9 @@
     };
     document.getElementById('export-report').onclick = () => exportCSV(tx);
     bindTableActions(root);
-  }  function exportCSV(rows) {
+  }
+
+  function exportCSV(rows) {
     const head = ['Tanggal', 'Jenis', 'Keterangan', 'Kategori', 'Pengguna', 'Nominal'];
     const lines = [head, ...rows.map(t => [
       t.transaction_date,
@@ -357,7 +360,6 @@
     return wrap;
   }
 
- 
   async function openTransactionModal(type = 'income', existing = null) {
     const cats = await getCategories();
 
@@ -412,15 +414,24 @@
             </button>
           </div>
 
-          <input type="file" id="proof-gallery" accept="image/jpeg,image/png" hidden>
+          <input type="file" id="proof-gallery" accept="image/jpeg,image/png,image/webp" hidden>
+          <input type="file" id="proof-camera-fallback" accept="image/*" capture="environment" hidden>
 
           <div id="camera-box" style="display:none;margin-bottom:12px">
-            <video id="camera-preview" autoplay playsinline
+            <video id="camera-preview" autoplay playsinline muted
               style="width:100%;max-height:300px;object-fit:contain;background:#111;border-radius:12px"></video>
 
-            <button type="button" class="btn btn-primary" id="capture-photo" style="margin-top:9px">
-              <i class="bi bi-camera-fill"></i> Ambil foto
-            </button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">
+              <button type="button" class="btn btn-primary" id="capture-photo">
+                <i class="bi bi-camera-fill"></i> Ambil foto
+              </button>
+              <button type="button" class="btn btn-light" id="switch-camera">
+                <i class="bi bi-arrow-repeat"></i> Ganti kamera
+              </button>
+              <button type="button" class="btn btn-light" id="close-camera">
+                Tutup
+              </button>
+            </div>
           </div>
 
           <div id="proof-preview-box" style="display:none;margin-top:12px">
@@ -444,6 +455,7 @@
     const categoryEl = m.querySelector('#tx-category');
 
     const galleryInput = m.querySelector('#proof-gallery');
+    const cameraFallbackInput = m.querySelector('#proof-camera-fallback');
     const cameraBox = m.querySelector('#camera-box');
     const video = m.querySelector('#camera-preview');
     const previewBox = m.querySelector('#proof-preview-box');
@@ -452,6 +464,7 @@
     let selectedFile = null;
     let cameraStream = null;
     let previewUrl = null;
+    let currentFacingMode = 'environment';
 
     function stopCamera() {
       if (cameraStream) {
@@ -484,8 +497,23 @@
       clearPreviewUrl();
       selectedFile = null;
       galleryInput.value = '';
+      cameraFallbackInput.value = '';
       preview.removeAttribute('src');
       previewBox.style.display = 'none';
+    }
+
+    function handleFileSelect(inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+
+      if (!file.type.startsWith('image/')) {
+        toast('Pilih file gambar (JPG/PNG).', true);
+        inputEl.value = '';
+        return;
+      }
+
+      stopCamera();
+      showPreview(file);
     }
 
     amountInput.addEventListener('input', () => {
@@ -505,43 +533,50 @@
       galleryInput.click();
     };
 
-    galleryInput.onchange = () => {
-      const file = galleryInput.files?.[0];
+    galleryInput.onchange = () => handleFileSelect(galleryInput);
+    cameraFallbackInput.onchange = () => handleFileSelect(cameraFallbackInput);
 
-      if (!file) return;
-
-      if (!['image/jpeg', 'image/png'].includes(file.type)) {
-        toast('Pilih foto JPG atau PNG.', true);
-        galleryInput.value = '';
-        return;
-      }
-
-      stopCamera();
-      showPreview(file);
-    };
-
-    m.querySelector('#open-camera').onclick = async () => {
+    async function startCamera(facingMode = 'environment') {
       if (!navigator.mediaDevices?.getUserMedia) {
-        toast('Kamera tidak tersedia. Gunakan HTTPS atau localhost.', true);
+        cameraFallbackInput.click();
         return;
       }
 
       try {
         stopCamera();
-
-        cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-          audio: false
-        });
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facingMode } },
+            audio: false
+          });
+        } catch {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
 
         video.srcObject = cameraStream;
         cameraBox.style.display = 'block';
         await video.play();
       } catch (error) {
         stopCamera();
-        toast('Tidak dapat membuka kamera. Periksa izin kamera browser.', true);
+        if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+          toast('Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser.', true);
+        } else {
+          cameraFallbackInput.click();
+        }
       }
+    }
+
+    m.querySelector('#open-camera').onclick = () => startCamera(currentFacingMode);
+
+    m.querySelector('#switch-camera').onclick = () => {
+      currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+      startCamera(currentFacingMode);
     };
+
+    m.querySelector('#close-camera').onclick = stopCamera;
 
     m.querySelector('#capture-photo').onclick = () => {
       if (!video.videoWidth || !video.videoHeight) {
@@ -641,6 +676,7 @@
       }
     };
   }
+
   async function editTransaction(id) {
     try {
       const t = getData(await api(`/transactions/${id}`));
