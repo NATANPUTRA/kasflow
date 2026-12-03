@@ -1,4 +1,3 @@
-
 (() => {
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
@@ -20,6 +19,37 @@
 
   let autoRefreshTimer = null;
   let autoRefreshBusy = false;
+
+  // DARK MODE
+  const savedTheme = localStorage.getItem('kasflow_theme') || 'light';
+
+  function applyTheme(theme) {
+    const selectedTheme = theme === 'dark' ? 'dark' : 'light';
+
+    document.documentElement.setAttribute('data-theme', selectedTheme);
+    localStorage.setItem('kasflow_theme', selectedTheme);
+
+    const button = document.getElementById('theme-toggle');
+
+    if (button) {
+      button.innerHTML = selectedTheme === 'dark'
+        ? '<i class="bi bi-sun"></i>'
+        : '<i class="bi bi-moon-stars"></i>';
+
+      button.title = selectedTheme === 'dark'
+        ? 'Aktifkan mode terang'
+        : 'Aktifkan mode gelap';
+    }
+  }
+
+  function toggleTheme() {
+    const currentTheme =
+      document.documentElement.getAttribute('data-theme') || 'light';
+
+    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+  }
+
+  applyTheme(savedTheme);
 
   const money = n => new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -272,6 +302,11 @@
               })}
             </span>
 
+            <button class="icon-btn" id="theme-toggle"
+              title="Aktifkan mode gelap" aria-label="Ganti tema">
+              <i class="bi bi-moon-stars"></i>
+            </button>
+
             <div class="user-mini">
               <div class="avatar">${initials(name)}</div>
               <div>
@@ -317,6 +352,10 @@
     });
 
     document.getElementById('logout-btn')?.addEventListener('click', () => logout());
+
+    // DARK MODE BUTTON
+    document.getElementById('theme-toggle')?.addEventListener('click', toggleTheme);
+    applyTheme(localStorage.getItem('kasflow_theme') || 'light');
 
     document.getElementById('menu-btn')?.addEventListener('click', () => {
       document.getElementById('sidebar').classList.add('open');
