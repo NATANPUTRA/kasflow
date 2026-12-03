@@ -357,336 +357,290 @@
     return wrap;
   }
 
-  
-async function openTransactionModal(type = 'income', existing = null) {
+ 
+  async function openTransactionModal(type = 'income', existing = null) {
     const cats = await getCategories();
 
-    let cameraStream = null;
-    let selectedFile = null;
-
     const m = modal(
-        existing ? 'Edit transaksi' : 'Catat transaksi',
-        `
-        <form id="transaction-form" class="form-grid">
+      existing ? 'Edit transaksi' : 'Catat transaksi',
+      `<form id="transaction-form" class="form-grid">
+        <div class="form-group">
+          <label>Jenis transaksi *</label>
+          <select class="select" name="type" id="tx-type">
+            <option value="income" ${type === 'income' ? 'selected' : ''}>Pemasukan</option>
+            <option value="expense" ${type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
+          </select>
+        </div>
 
-            <div class="form-group">
-                <label>Jenis transaksi *</label>
-                <select class="select" name="type" id="tx-type">
-                    <option value="income" ${type === 'income' ? 'selected' : ''}>Pemasukan</option>
-                    <option value="expense" ${type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
-                </select>
-            </div>
+        <div class="form-group">
+          <label>Tanggal *</label>
+          <input class="field" type="date" name="transaction_date"
+            value="${esc(existing?.transaction_date || new Date().toISOString().slice(0, 10))}" required>
+        </div>
 
-            <div class="form-group">
-                <label>Tanggal *</label>
-                <input class="field" type="date"
-                    name="transaction_date"
-                    value="${esc(existing?.transaction_date || new Date().toISOString().slice(0, 10))}"
-                    required>
-            </div>
+        <div class="form-group">
+          <label>Kategori *</label>
+          <select class="select" name="category_id" id="tx-category" required>
+            ${cats.filter(c => c.is_active && c.type === type).map(c =>
+              `<option value="${c.id}" ${existing?.category_id == c.id ? 'selected' : ''}>${esc(c.name)}</option>`
+            ).join('')}
+          </select>
+        </div>
 
-            <div class="form-group">
-                <label>Kategori *</label>
-                <select class="select" name="category_id" id="tx-category" required>
-                    ${cats.filter(c => c.is_active && c.type === type).map(c =>
-                        `<option value="${c.id}" ${existing?.category_id == c.id ? 'selected' : ''}>${esc(c.name)}</option>`
-                    ).join('')}
-                </select>
-            </div>
+        <div class="form-group">
+          <label>Nominal (Rp) *</label>
+          <input class="field" type="text" id="tx-amount" name="amount"
+            inputmode="numeric" autocomplete="off" placeholder="Contoh: 150.000"
+            value="${esc(formatAmount(existing?.amount || ''))}" required>
+        </div>
 
-            <div class="form-group">
-                <label>Nominal (Rp) *</label>
-                <input class="field" type="text"
-                    id="tx-amount"
-                    name="amount"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    placeholder="Contoh: 150.000"
-                    value="${esc(formatAmount(existing?.amount || ''))}"
-                    required>
-            </div>
+        <div class="form-group full">
+          <label>Keterangan *</label>
+          <textarea class="field" name="description" placeholder="Jelaskan transaksi..." required>${esc(existing?.description || '')}</textarea>
+        </div>
 
-            <div class="form-group full">
-                <label>Keterangan *</label>
-                <textarea class="field"
-                    name="description"
-                    placeholder="Jelaskan transaksi..."
-                    required>${esc(existing?.description || '')}</textarea>
-            </div>
+        <div class="form-group full">
+          <label>Foto bukti transaksi</label>
 
-            <div class="form-group full">
-                <label>Foto bukti transaksi</label>
+          <div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px">
+            <button type="button" class="btn btn-light" id="open-camera">
+              <i class="bi bi-camera"></i> Buka kamera
+            </button>
 
-                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-                    <button type="button" class="btn btn-primary" id="open-camera">
-                        <i class="bi bi-camera"></i> Ambil Foto
-                    </button>
+            <button type="button" class="btn btn-light" id="choose-gallery">
+              <i class="bi bi-images"></i> Pilih dari galeri
+            </button>
+          </div>
 
-                    <button type="button" class="btn btn-light" id="choose-gallery">
-                        <i class="bi bi-images"></i> Pilih Galeri
-                    </button>
-                </div>
+          <input type="file" id="proof-gallery" accept="image/jpeg,image/png" hidden>
 
-                <input
-                    type="file"
-                    id="proof-gallery"
-                    accept="image/jpeg,image/png,image/webp"
-                    hidden
-                >
+          <div id="camera-box" style="display:none;margin-bottom:12px">
+            <video id="camera-preview" autoplay playsinline
+              style="width:100%;max-height:300px;object-fit:contain;background:#111;border-radius:12px"></video>
 
-                <div id="camera-container" style="display:none;margin-bottom:12px">
-                    <video
-                        id="camera-video"
-                        autoplay
-                        playsinline
-                        style="width:100%;max-height:300px;object-fit:cover;border-radius:12px;background:#111">
-                    </video>
+            <button type="button" class="btn btn-primary" id="capture-photo" style="margin-top:9px">
+              <i class="bi bi-camera-fill"></i> Ambil foto
+            </button>
+          </div>
 
-                    <button type="button" class="btn btn-primary"
-                        id="capture-photo" style="margin-top:10px;width:100%">
-                        <i class="bi bi-camera-fill"></i> Jepret Foto
-                    </button>
-                </div>
+          <div id="proof-preview-box" style="display:none;margin-top:12px">
+            <img id="proof-preview" alt="Preview bukti transaksi"
+              style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#f5f7f5">
 
-                <div id="proof-preview-container" style="display:none;margin-top:12px">
-                    <img
-                        id="proof-preview"
-                        alt="Preview bukti transaksi"
-                        style="width:100%;max-height:250px;object-fit:contain;border-radius:12px;background:#f3f5f3"
-                    >
+            <button type="button" class="btn btn-danger btn-sm" id="remove-proof" style="margin-top:9px">
+              <i class="bi bi-trash"></i> Hapus foto
+            </button>
+          </div>
 
-                    <button type="button" class="btn btn-danger btn-sm"
-                        id="remove-proof" style="margin-top:10px">
-                        <i class="bi bi-trash"></i> Hapus foto
-                    </button>
-                </div>
-
-                <canvas id="camera-canvas" style="display:none"></canvas>
-
-                <span class="hint">
-                    Ambil foto langsung atau pilih gambar dari galeri.
-                </span>
-            </div>
-        </form>
-        `,
-        'Simpan transaksi'
+          <span class="hint">Format foto JPG atau PNG. Foto dapat diambil langsung menggunakan kamera atau dipilih dari galeri.</span>
+        </div>
+      </form>`,
+      'Simpan transaksi'
     );
 
-    const stopCamera = () => {
-        if (cameraStream) {
-            cameraStream.getTracks().forEach(track => track.stop());
-            cameraStream = null;
-        }
-
-        const video = m.querySelector('#camera-video');
-        if (video) video.srcObject = null;
-
-        const container = m.querySelector('#camera-container');
-        if (container) container.style.display = 'none';
-    };
-
-    const previewFile = file => {
-        if (!file) return;
-
-        if (!file.type.startsWith('image/')) {
-            toast('File harus berupa gambar.', true);
-            return;
-        }
-
-        selectedFile = file;
-
-        const preview = m.querySelector('#proof-preview');
-        const container = m.querySelector('#proof-preview-container');
-
-        preview.src = URL.createObjectURL(file);
-        container.style.display = 'block';
-    };
-
+    const form = m.querySelector('#transaction-form');
     const amountInput = m.querySelector('#tx-amount');
+    const typeEl = m.querySelector('#tx-type');
+    const categoryEl = m.querySelector('#tx-category');
+
+    const galleryInput = m.querySelector('#proof-gallery');
+    const cameraBox = m.querySelector('#camera-box');
+    const video = m.querySelector('#camera-preview');
+    const previewBox = m.querySelector('#proof-preview-box');
+    const preview = m.querySelector('#proof-preview');
+
+    let selectedFile = null;
+    let cameraStream = null;
+    let previewUrl = null;
+
+    function stopCamera() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+
+      video.srcObject = null;
+      cameraBox.style.display = 'none';
+    }
+
+    function clearPreviewUrl() {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+    }
+
+    function showPreview(file) {
+      clearPreviewUrl();
+
+      selectedFile = file;
+      previewUrl = URL.createObjectURL(file);
+
+      preview.src = previewUrl;
+      previewBox.style.display = 'block';
+    }
+
+    function removePreview() {
+      clearPreviewUrl();
+      selectedFile = null;
+      galleryInput.value = '';
+      preview.removeAttribute('src');
+      previewBox.style.display = 'none';
+    }
 
     amountInput.addEventListener('input', () => {
-        amountInput.value = formatAmount(amountInput.value);
+      amountInput.value = formatAmount(amountInput.value);
     });
 
-    const typeEl = m.querySelector('#tx-type');
-
     typeEl.onchange = () => {
-        m.querySelector('#tx-category').innerHTML =
-            cats.filter(c => c.is_active && c.type === typeEl.value)
-                .map(c => `<option value="${c.id}">${esc(c.name)}</option>`)
-                .join('');
-    };
+      const selectedType = typeEl.value;
 
-    // Pilih foto dari galeri
-    const gallery = m.querySelector('#proof-gallery');
+      categoryEl.innerHTML = cats
+        .filter(c => c.is_active && c.type === selectedType)
+        .map(c => `<option value="${c.id}">${esc(c.name)}</option>`)
+        .join('');
+    };
 
     m.querySelector('#choose-gallery').onclick = () => {
-        gallery.click();
+      galleryInput.click();
     };
 
-    gallery.onchange = () => {
-        const file = gallery.files?.[0];
+    galleryInput.onchange = () => {
+      const file = galleryInput.files?.[0];
 
-        if (file) {
-            stopCamera();
-            previewFile(file);
-        }
+      if (!file) return;
+
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        toast('Pilih foto JPG atau PNG.', true);
+        galleryInput.value = '';
+        return;
+      }
+
+      stopCamera();
+      showPreview(file);
     };
 
-    // Buka kamera
     m.querySelector('#open-camera').onclick = async () => {
-        try {
-            if (!navigator.mediaDevices?.getUserMedia) {
-                throw new Error('Kamera tidak tersedia. Pastikan website menggunakan HTTPS.');
-            }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        toast('Kamera tidak tersedia. Gunakan HTTPS atau localhost.', true);
+        return;
+      }
 
-            stopCamera();
+      try {
+        stopCamera();
 
-            cameraStream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    facingMode: { ideal: 'environment' }
-                },
-                audio: false
-            });
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        });
 
-            const video = m.querySelector('#camera-video');
-
-            video.srcObject = cameraStream;
-            m.querySelector('#camera-container').style.display = 'block';
-
-            await video.play();
-
-        } catch (error) {
-            stopCamera();
-            toast(error.message || 'Tidak dapat mengakses kamera.', true);
-        }
+        video.srcObject = cameraStream;
+        cameraBox.style.display = 'block';
+        await video.play();
+      } catch (error) {
+        stopCamera();
+        toast('Tidak dapat membuka kamera. Periksa izin kamera browser.', true);
+      }
     };
 
-    // Ambil foto dari kamera
     m.querySelector('#capture-photo').onclick = () => {
-        const video = m.querySelector('#camera-video');
-        const canvas = m.querySelector('#camera-canvas');
+      if (!video.videoWidth || !video.videoHeight) {
+        toast('Kamera belum siap.', true);
+        return;
+      }
 
-        if (!video.videoWidth || !video.videoHeight) {
-            toast('Kamera belum siap.', true);
-            return;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      const context = canvas.getContext('2d');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob(blob => {
+        if (!blob) {
+          toast('Gagal mengambil foto.', true);
+          return;
         }
 
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        const file = new File(
+          [blob],
+          `bukti-transaksi-${Date.now()}.jpg`,
+          { type: 'image/jpeg' }
+        );
 
-        const context = canvas.getContext('2d');
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        canvas.toBlob(blob => {
-            if (!blob) {
-                toast('Gagal mengambil foto.', true);
-                return;
-            }
-
-            selectedFile = new File(
-                [blob],
-                `bukti-transaksi-${Date.now()}.jpg`,
-                { type: 'image/jpeg' }
-            );
-
-            previewFile(selectedFile);
-            stopCamera();
-
-        }, 'image/jpeg', 0.85);
+        showPreview(file);
+        stopCamera();
+      }, 'image/jpeg', 0.85);
     };
 
-    // Hapus foto pilihan
-    m.querySelector('#remove-proof').onclick = () => {
-        selectedFile = null;
-        gallery.value = '';
+    m.querySelector('#remove-proof').onclick = removePreview;
 
-        const preview = m.querySelector('#proof-preview');
-        if (preview.src.startsWith('blob:')) {
-            URL.revokeObjectURL(preview.src);
-        }
-
-        preview.removeAttribute('src');
-        m.querySelector('#proof-preview-container').style.display = 'none';
-    };
-
-    // Hentikan kamera ketika modal ditutup
     m.querySelectorAll('[data-close]').forEach(button => {
-        button.addEventListener('click', stopCamera);
+      button.addEventListener('click', stopCamera);
     });
 
     m.addEventListener('click', event => {
-        if (event.target === m) stopCamera();
+      if (event.target === m) stopCamera();
     });
 
     m.querySelector('#modal-submit').onclick = async () => {
-        const f = m.querySelector('#transaction-form');
+      if (!form.reportValidity()) return;
 
-        if (!f.reportValidity()) return;
+      const fd = new FormData(form);
 
-        const fd = new FormData(f);
+      const payload = {
+        type: fd.get('type'),
+        transaction_date: fd.get('transaction_date'),
+        category_id: Number(fd.get('category_id')),
+        amount: Number(String(fd.get('amount') || '').replace(/\D/g, '')),
+        description: fd.get('description')
+      };
 
-        const payload = {
-            type: fd.get('type'),
-            transaction_date: fd.get('transaction_date'),
-            category_id: Number(fd.get('category_id')),
-            amount: Number(String(fd.get('amount') || '').replace(/\D/g, '')),
-            description: fd.get('description')
-        };
+      const submitButton = m.querySelector('#modal-submit');
+      submitButton.disabled = true;
+      submitButton.textContent = 'Menyimpan...';
 
-        try {
-            let result;
-            let transactionId;
+      try {
+        let result;
 
-            if (existing) {
-                result = await api(`/transactions/${existing.id}`, {
-                    method: 'PUT',
-                    body: JSON.stringify(payload)
-                });
-
-                transactionId = existing.id;
-
-            } else {
-                result = await api('/transactions', {
-                    method: 'POST',
-                    body: JSON.stringify(payload)
-                });
-
-                transactionId = getData(result).id;
-            }
-
-            // Upload foto bukti
-            if (selectedFile && transactionId) {
-                const proof = new FormData();
-                proof.append('proof', selectedFile);
-
-                await api(`/transactions/${transactionId}/proof`, {
-                    method: 'POST',
-                    body: proof
-                });
-            }
-
-            stopCamera();
-
-            const preview = m.querySelector('#proof-preview');
-
-            if (preview.src.startsWith('blob:')) {
-                URL.revokeObjectURL(preview.src);
-            }
-
-            m.remove();
-
-            toast('Transaksi berhasil disimpan.');
-
-            await refreshCurrent();
-
-        } catch (error) {
-            toast(error.message, true);
+        if (existing) {
+          result = await api(`/transactions/${existing.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          result = await api('/transactions', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
         }
+
+        const transaction = getData(result);
+        const transactionId = existing?.id || transaction?.id;
+
+        if (selectedFile && transactionId) {
+          const proofData = new FormData();
+          proofData.append('proof', selectedFile);
+
+          await api(`/transactions/${transactionId}/proof`, {
+            method: 'POST',
+            body: proofData
+          });
+        }
+
+        stopCamera();
+        clearPreviewUrl();
+        m.remove();
+
+        toast('Transaksi berhasil disimpan.');
+        await refreshCurrent();
+      } catch (error) {
+        toast(error.message, true);
+        submitButton.disabled = false;
+        submitButton.textContent = 'Simpan transaksi';
+      }
     };
-}
-
-
+  }
   async function editTransaction(id) {
     try {
       const t = getData(await api(`/transactions/${id}`));
