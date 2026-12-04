@@ -1,16 +1,9 @@
-
-
-
-
-
-
-
-
-
-
-
-
 (() => {
+  // PERBAIKAN: cegah script dimuat/dijalankan dua kali (dua IIFE = dua state,
+  // dua render dan dua timer yang saling menimpa isi halaman).
+  if (window.__kasflowAppLoaded) return;
+  window.__kasflowAppLoaded = true;
+
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
 
@@ -28,6 +21,13 @@
     filters: {},
     chart: null
   };
+
+  // AUTO UPDATE
+  const AUTO_UPDATE_INTERVAL = 3000;
+  let autoUpdateTimer = null;
+  let autoUpdateBusy = false;
+  let lastUpdatePage = null;
+  let lastUpdateSignature = null;
 
   // DARK MODE
   const savedTheme = localStorage.getItem('kasflow_theme') || 'light';
@@ -100,7 +100,9 @@
     const el = document.createElement('div');
     el.className = 'toast' + (error ? ' error' : '');
     el.textContent = message;
-    document.getElementById('toast-root').append(el);
+
+    document.getElementById('toast-root')?.append(el);
+
     setTimeout(() => el.remove(), 3400);
   };
 
@@ -140,6 +142,183 @@
   }
 
   const getData = x => x?.data ?? x;
+
+  // PERBAIKAN: hash URL selalu disamakan dengan halaman yang sedang aktif,
+  // supaya hash lama (misalnya #transactions) tidak membawa admin ke halaman
+  // Transaksi ketika halaman dimuat ulang atau setelah login ulang.
+  function syncHash() {
+    try {
+      history.replaceState(null, '', `#${state.page}`);
+    } catch (e) {}
+  }
+
+  // AUTO UPDATE FUNCTIONS
+  function isUserEditing() {
+    if (document.getElementById('modal-root')) {
+      return true;
+    }
+
+    const active = document.activeElement;
+
+    return Boolean(
+      active &&
+      active.matches &&
+      active.matches(
+        'input, textarea, select, [contenteditable="true"]'
+      )
+    );
+  }
+
+  async function getCurrentPageSnapshot() {
+    let data = null;
+
+    if (state.page === 'dashboard') {
+      const [dashboard, transactions] = await Promise.all([
+        api('/dashboard'),
+        api('/transactions?per_page=6')
+      ]);
+
+      data = {
+        dashboard: getData(dashboard),
+        transactions: getData(transactions)
+      };
+    }
+
+    else if (state.page === 'transactions') {
+      const params = new URLSearchParams({
+        per_page: 15,
+        page: state.pageNo,
+        ...state.filters
+      });
+
+      const response = await api(`/transactions?${params}`);
+
+      data = {
+        transactions: getData(response),
+        meta: response.meta || null
+      };
+    }
+
+    else if (state.page === 'categories') {
+      if (!isAdmin()) return null;
+
+      data = getData(await api('/categories'));
+    }
+
+    else if (state.page === 'users') {
+      if (!isAdmin()) return null;
+
+      data = getData(await api('/users'));
+    }
+
+    else if (state.page === 'reports') {
+      if (!isAdmin()) return null;
+
+      const params = new URLSearchParams();
+
+      if (state.filters.start_date) {
+        params.set('start_date', state.filters.start_date);
+      }
+
+      if (state.filters.end_date) {
+        params.set('end_date', state.filters.end_date);
+      }
+
+      if (state.filters.type) {
+        params.set('type', state.filters.type);
+      }
+
+      data = getData(await api(`/reports?${params}`));
+    }
+
+    return JSON.stringify({
+      page: state.page,
+      pageNo: state.pageNo,
+      filters: state.filters,
+      data
+    });
+  }
+
+  // Auto-update HANYA membandingkan data dan merender ulang isi halaman aktif
+  // lewat renderPage(). Fungsi ini tidak pernah mengubah state.page, tidak
+  // memanggil go(), tidak mengubah hash, tidak memanggil renderShell(), dan
+  // tidak memakai location.reload().
+  async function checkForUpdates() {
+    if (autoUpdateBusy) return;
+    if (!state.token || !state.user) return;
+    if (document.hidden) return;
+    if (isUserEditing()) return;
+
+    autoUpdateBusy = true;
+
+    try {
+      const currentPage = state.page;
+      const currentPageNo = state.pageNo;
+
+      const signature = await getCurrentPageSnapshot();
+
+      // Batalkan jika kondisi berubah selama request berjalan.
+      if (!state.token || !state.user) return;
+      if (currentPage !== state.page) return;
+      if (currentPageNo !== state.pageNo) return;
+      if (isUserEditing()) return;
+      if (signature === null) return;
+
+      // Simpan data awal sebagai pembanding.
+      if (lastUpdatePage !== currentPage) {
+        lastUpdatePage = currentPage;
+        lastUpdateSignature = signature;
+        return;
+      }
+
+      // Tidak ada perubahan data.
+      if (signature === lastUpdateSignature) {
+        return;
+      }
+
+      // Ada perubahan data: perbarui isi halaman yang sedang dibuka saja.
+      lastUpdateSignature = signature;
+
+      const root = document.getElementById('page-content');
+
+      if (root && state.page === currentPage) {
+        await renderPage();
+      }
+    } catch (error) {
+      console.warn('KasFlow auto-update:', error.message);
+    } finally {
+      autoUpdateBusy = false;
+    }
+  }
+
+  function startAutoUpdate() {
+    stopAutoUpdate();
+
+    lastUpdatePage = null;
+    lastUpdateSignature = null;
+
+    autoUpdateTimer = setInterval(() => {
+      checkForUpdates();
+    }, AUTO_UPDATE_INTERVAL);
+  }
+
+  function stopAutoUpdate() {
+    if (autoUpdateTimer) {
+      clearInterval(autoUpdateTimer);
+      autoUpdateTimer = null;
+    }
+
+    autoUpdateBusy = false;
+    lastUpdatePage = null;
+    lastUpdateSignature = null;
+  }
+
+  // Saat tab browser kembali aktif, langsung cek data lagi.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && autoUpdateTimer) {
+      checkForUpdates();
+    }
+  });
 
   function loginView() {
     app.innerHTML = `<div class="login-screen">
@@ -215,11 +394,14 @@
         state.token = d.token;
         state.user = d.user;
         state.page = 'dashboard';
+        state.pageNo = 1;
+        state.filters = {};
 
         localStorage.setItem('kasflow_token', state.token);
         localStorage.setItem('kasflow_user', JSON.stringify(state.user));
 
         await renderShell();
+        startAutoUpdate();
 
         toast('Login berhasil. Selamat datang!');
       } catch (err) {
@@ -345,8 +527,11 @@
     })[state.page] || 'Dashboard';
   }
 
+  // renderShell hanya dipakai untuk navigasi manual, login, dan setelah
+  // pengguna menyimpan/menghapus data. Auto-update tidak memanggilnya.
   async function renderShell() {
     app.innerHTML = shell();
+    syncHash();
     bindShell();
     await renderPage();
   }
@@ -375,6 +560,7 @@
     });
   }
 
+  // go() hanya dipanggil oleh aksi pengguna (klik menu / tombol akses cepat).
   async function go(page) {
     if (!navItems().some(x => x[0] === page)) {
       page = 'dashboard';
@@ -383,13 +569,19 @@
     state.page = page;
     state.pageNo = 1;
 
+    lastUpdatePage = null;
+    lastUpdateSignature = null;
+
     history.replaceState(null, '', `#${page}`);
 
     await renderShell();
   }
 
+  // renderPage hanya MEMBACA state.page; tidak pernah mengubahnya.
   async function renderPage() {
     const root = document.getElementById('page-content');
+
+    if (!root) return;
 
     try {
       if (state.page === 'dashboard') {
@@ -411,8 +603,12 @@
           <i class="bi bi-exclamation-circle"></i>
           <strong>Data belum dapat dimuat</strong>
           <p>${esc(e.message)}</p>
-          <button class="btn btn-light" onclick="location.reload()">Coba lagi</button>
+          <button class="btn btn-light" id="retry-page">Coba lagi</button>
         </div>`;
+
+      document.getElementById('retry-page')?.addEventListener('click', () => {
+        renderPage();
+      });
     }
   }
 
@@ -571,7 +767,6 @@
         b.onclick = () => go(b.dataset.goto);
       });
 
-      // Memasang event tombol bukti transaksi pada dashboard.
       bindTableActions(root);
     });
   }
@@ -733,18 +928,26 @@
       };
 
       state.pageNo = 1;
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
       transactionsPage(root).catch(e => toast(e.message, true));
     };
 
     document.getElementById('reset-filter').onclick = () => {
       state.filters = {};
       state.pageNo = 1;
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
       transactionsPage(root).catch(e => toast(e.message, true));
     };
 
     document.getElementById('prev-page').onclick = () => {
       if (state.pageNo > 1) {
         state.pageNo--;
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
         transactionsPage(root).catch(e => toast(e.message, true));
       }
     };
@@ -752,6 +955,8 @@
     document.getElementById('next-page').onclick = () => {
       if (state.pageNo < (state.meta?.last_page || 1)) {
         state.pageNo++;
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
         transactionsPage(root).catch(e => toast(e.message, true));
       }
     };
@@ -850,6 +1055,7 @@
       if (!target) return;
 
       const proofButton = target.closest('[data-proof]');
+
       if (proofButton && root.contains(proofButton)) {
         event.preventDefault();
         showProof(proofButton.dataset.proof);
@@ -857,6 +1063,7 @@
       }
 
       const editButton = target.closest('[data-edit-tx]');
+
       if (editButton && root.contains(editButton)) {
         event.preventDefault();
         editTransaction(editButton.dataset.editTx);
@@ -864,6 +1071,7 @@
       }
 
       const deleteButton = target.closest('[data-delete-tx]');
+
       if (deleteButton && root.contains(deleteButton)) {
         event.preventDefault();
         deleteTransaction(deleteButton.dataset.deleteTx);
@@ -1143,11 +1351,17 @@
         type: document.getElementById('report-type').value
       };
 
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
       reportsPage(root).catch(e => toast(e.message, true));
     };
 
     document.getElementById('clear-report').onclick = () => {
       state.filters = {};
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
       reportsPage(root).catch(e => toast(e.message, true));
     };
 
@@ -1714,7 +1928,7 @@
         m.remove();
         toast('Kategori berhasil disimpan.');
 
-        await categoriesPage(document.getElementById('page-content'));
+        await refreshCurrent();
       } catch (e) {
         toast(e.message, true);
       }
@@ -1730,7 +1944,7 @@
       await api(`/categories/${id}`, { method: 'DELETE' });
       toast('Kategori dihapus.');
 
-      await categoriesPage(document.getElementById('page-content'));
+      await refreshCurrent();
     } catch (e) {
       toast(e.message, true);
     }
@@ -1813,18 +2027,25 @@
         m.remove();
         toast('Data pengguna berhasil disimpan.');
 
-        await usersPage(document.getElementById('page-content'));
+        await refreshCurrent();
       } catch (e) {
         toast(e.message, true);
       }
     };
   }
 
+  // Dipanggil setelah pengguna menyimpan/menghapus data. Halaman tetap sama
+  // (state.page tidak diubah), hanya data dimuat ulang.
   async function refreshCurrent() {
+    lastUpdatePage = null;
+    lastUpdateSignature = null;
+
     await renderShell();
   }
 
   async function logout(callApi = true) {
+    stopAutoUpdate();
+
     try {
       if (callApi && state.token) {
         await api('/logout', { method: 'POST' });
@@ -1833,6 +2054,9 @@
 
     state.token = null;
     state.user = null;
+    state.page = 'dashboard';
+    state.pageNo = 1;
+    state.filters = {};
 
     localStorage.removeItem('kasflow_token');
     localStorage.removeItem('kasflow_user');
@@ -1863,6 +2087,8 @@
         : 'dashboard';
 
       await renderShell();
+
+      startAutoUpdate();
     } catch (e) {
       logout(false);
     }
