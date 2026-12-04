@@ -1,3 +1,15 @@
+
+
+
+
+
+
+
+
+
+
+
+
 (() => {
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
@@ -16,9 +28,6 @@
     filters: {},
     chart: null
   };
-
-  let autoRefreshTimer = null;
-  let autoRefreshBusy = false;
 
   // DARK MODE
   const savedTheme = localStorage.getItem('kasflow_theme') || 'light';
@@ -94,11 +103,6 @@
     document.getElementById('toast-root').append(el);
     setTimeout(() => el.remove(), 3400);
   };
-
-  // Membandingkan data tanpa mengubah referensi state.
-  function sameData(a, b) {
-    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  }
 
   async function api(path, options = {}) {
     const headers = {
@@ -216,7 +220,6 @@
         localStorage.setItem('kasflow_user', JSON.stringify(state.user));
 
         await renderShell();
-        startAutoRefresh();
 
         toast('Login berhasil. Selamat datang!');
       } catch (err) {
@@ -1817,301 +1820,11 @@
     };
   }
 
-  // AUTO-REFRESH TANPA MEMBUAT ULANG TOMBOL JIKA DATA TIDAK BERUBAH.
-  function startAutoRefresh() {
-    clearInterval(autoRefreshTimer);
-    autoRefreshTimer = null;
-
-    if (!state.token) return;
-
-    autoRefreshTimer = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return;
-      if (autoRefreshBusy) return;
-      if (document.getElementById('modal-root')) return;
-
-      const currentPage = state.page;
-      const root = document.getElementById('page-content');
-
-      if (!root) return;
-
-      const allowedPages = [
-        'dashboard',
-        'transactions',
-        'categories',
-        'users',
-        'reports'
-      ];
-
-      if (!allowedPages.includes(currentPage)) return;
-
-      if (
-        !isAdmin() &&
-        ['categories', 'users', 'reports'].includes(currentPage)
-      ) {
-        return;
-      }
-
-      // Jangan refresh saat pengguna sedang mengetik atau memilih filter.
-      const active = document.activeElement;
-
-      if (
-        active &&
-        root.contains(active) &&
-        ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)
-      ) {
-        return;
-      }
-
-      autoRefreshBusy = true;
-
-      try {
-        // DASHBOARD
-        if (currentPage === 'dashboard') {
-          const oldDashboard = JSON.stringify(state.dashboard ?? null);
-          const oldTransactions = JSON.stringify(state.transactions ?? []);
-
-          await loadDashboard();
-
-          if (
-            state.page !== currentPage ||
-            root !== document.getElementById('page-content')
-          ) return;
-
-          const dashboardChanged =
-            oldDashboard !== JSON.stringify(state.dashboard ?? null);
-
-          const transactionsChanged =
-            oldTransactions !== JSON.stringify(state.transactions ?? []);
-
-          if (dashboardChanged) {
-            const d = state.dashboard || {};
-            const stats = root.querySelectorAll('.stat-value');
-
-            if (stats.length >= 4) {
-              stats[0].textContent = money(d.total_income);
-              stats[1].textContent = money(d.total_expense);
-              stats[2].textContent = money(d.balance);
-              stats[3].textContent = Number(
-                d.total_transactions || 0
-              ).toLocaleString('id-ID');
-            }
-          }
-
-          if (transactionsChanged) {
-            const chart = root.querySelector('#chart-area');
-
-            if (chart) {
-              chart.innerHTML = chartMarkup(state.transactions);
-            }
-
-            const panel = root.querySelector('.table-panel');
-
-            if (panel) {
-              const oldTable = panel.querySelector(
-                '.table-wrap, .empty-state'
-              );
-
-              const temp = document.createElement('div');
-
-              temp.innerHTML = transactionTable(
-                state.transactions,
-                false
-              );
-
-              if (oldTable && temp.firstElementChild) {
-                oldTable.replaceWith(temp.firstElementChild);
-              }
-
-              // Event tombol bukti dipasang lagi setelah tabel berubah.
-              bindTableActions(root);
-            }
-          }
-        }
-
-        // TRANSAKSI
-        else if (currentPage === 'transactions') {
-          const params = new URLSearchParams({
-            per_page: 15,
-            page: state.pageNo,
-            ...state.filters
-          });
-
-          const res = await api(`/transactions?${params}`);
-
-          if (
-            state.page !== currentPage ||
-            root !== document.getElementById('page-content')
-          ) return;
-
-          const newTransactions = getData(res) || [];
-          const newMeta = res.meta || null;
-
-          const transactionsChanged =
-            !sameData(state.transactions, newTransactions);
-
-          const metaChanged =
-            !sameData(state.meta, newMeta);
-
-          state.transactions = newTransactions;
-          state.meta = newMeta;
-
-          const panel = root.querySelector('.table-panel');
-
-          if (!panel) return;
-
-          if (metaChanged) {
-            const subtitle = panel.querySelector(
-              '.table-toolbar .panel-sub'
-            );
-
-            if (subtitle) {
-              subtitle.textContent =
-                `${state.meta?.total ?? state.transactions.length} transaksi ditemukan`;
-            }
-          }
-
-          if (transactionsChanged) {
-            const oldTable = panel.querySelector(
-              '.table-wrap, .empty-state'
-            );
-
-            const temp = document.createElement('div');
-
-            temp.innerHTML = transactionTable(
-              state.transactions,
-              true
-            );
-
-            if (oldTable && temp.firstElementChild) {
-              oldTable.replaceWith(temp.firstElementChild);
-            }
-
-            bindTableActions(root);
-          }
-
-          if (metaChanged) {
-            const pagination = panel.querySelector('.pagination');
-
-            if (pagination) {
-              pagination.innerHTML = `
-                <button id="prev-page"
-                  ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>
-                  Sebelumnya
-                </button>
-
-                <span>
-                  Halaman ${state.meta?.current_page || 1}
-                  dari ${state.meta?.last_page || 1}
-                </span>
-
-                <button id="next-page"
-                  ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>
-                  Selanjutnya
-                </button>
-              `;
-
-              pagination.querySelector('#prev-page').onclick = () => {
-                if (state.pageNo > 1) {
-                  state.pageNo--;
-                  transactionsPage(root).catch(e => toast(e.message, true));
-                }
-              };
-
-              pagination.querySelector('#next-page').onclick = () => {
-                if (state.pageNo < (state.meta?.last_page || 1)) {
-                  state.pageNo++;
-                  transactionsPage(root).catch(e => toast(e.message, true));
-                }
-              };
-            }
-          }
-        }
-
-        // KATEGORI
-        else if (currentPage === 'categories' && isAdmin()) {
-          const oldCategories = JSON.stringify(state.categories ?? []);
-
-          const response = await api('/categories');
-          const newCategories = getData(response) || [];
-
-          if (
-            state.page !== currentPage ||
-            root !== document.getElementById('page-content')
-          ) return;
-
-          if (oldCategories !== JSON.stringify(newCategories)) {
-            state.categories = newCategories;
-            await categoriesPage(root);
-          }
-        }
-
-        // PENGGUNA
-        else if (currentPage === 'users' && isAdmin()) {
-          const oldUsers = JSON.stringify(state.users ?? []);
-
-          const response = await api('/users');
-          const newUsers = getData(response) || [];
-
-          if (
-            state.page !== currentPage ||
-            root !== document.getElementById('page-content')
-          ) return;
-
-          if (oldUsers !== JSON.stringify(newUsers)) {
-            state.users = newUsers;
-            await usersPage(root);
-          }
-        }
-
-        // LAPORAN
-        else if (currentPage === 'reports' && isAdmin()) {
-          const oldReport = JSON.stringify(state.report ?? null);
-
-          const p = new URLSearchParams();
-
-          if (state.filters.start_date) {
-            p.set('start_date', state.filters.start_date);
-          }
-
-          if (state.filters.end_date) {
-            p.set('end_date', state.filters.end_date);
-          }
-
-          if (state.filters.type) {
-            p.set('type', state.filters.type);
-          }
-
-          const response = await api(`/reports?${p}`);
-          const newReport = getData(response);
-
-          if (
-            state.page !== currentPage ||
-            root !== document.getElementById('page-content')
-          ) return;
-
-          if (oldReport !== JSON.stringify(newReport ?? null)) {
-            state.report = newReport;
-            await reportsPage(root);
-          }
-        }
-
-      } catch (error) {
-        console.warn('Auto-refresh gagal:', error);
-      } finally {
-        autoRefreshBusy = false;
-      }
-    }, 5000);
-  }
-
   async function refreshCurrent() {
     await renderShell();
   }
 
   async function logout(callApi = true) {
-    clearInterval(autoRefreshTimer);
-    autoRefreshTimer = null;
-    autoRefreshBusy = false;
-
     try {
       if (callApi && state.token) {
         await api('/logout', { method: 'POST' });
@@ -2150,7 +1863,6 @@
         : 'dashboard';
 
       await renderShell();
-      startAutoRefresh();
     } catch (e) {
       logout(false);
     }
@@ -2158,7 +1870,3 @@
 
   start();
 })();
-
-
-
-
