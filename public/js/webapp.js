@@ -1,4 +1,3 @@
-
 (() => {
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
@@ -833,17 +832,39 @@
       </div>`;
   }
 
+  // Event delegation: listener tetap aktif meskipun tabel diganti
+  // oleh auto-refresh atau halaman dirender ulang.
   function bindTableActions(root) {
-    root.querySelectorAll('[data-edit-tx]').forEach(b => {
-      b.onclick = () => editTransaction(b.dataset.editTx);
-    });
+    if (!root || root.dataset.tableActionsBound === 'true') return;
 
-    root.querySelectorAll('[data-delete-tx]').forEach(b => {
-      b.onclick = () => deleteTransaction(b.dataset.deleteTx);
-    });
+    root.dataset.tableActionsBound = 'true';
 
-    root.querySelectorAll('[data-proof]').forEach(b => {
-      b.onclick = () => showProof(b.dataset.proof);
+    root.addEventListener('click', event => {
+      const target = event.target instanceof Element
+        ? event.target
+        : event.target.parentElement;
+
+      if (!target) return;
+
+      const proofButton = target.closest('[data-proof]');
+      if (proofButton && root.contains(proofButton)) {
+        event.preventDefault();
+        showProof(proofButton.dataset.proof);
+        return;
+      }
+
+      const editButton = target.closest('[data-edit-tx]');
+      if (editButton && root.contains(editButton)) {
+        event.preventDefault();
+        editTransaction(editButton.dataset.editTx);
+        return;
+      }
+
+      const deleteButton = target.closest('[data-delete-tx]');
+      if (deleteButton && root.contains(deleteButton)) {
+        event.preventDefault();
+        deleteTransaction(deleteButton.dataset.deleteTx);
+      }
     });
   }
 
@@ -2137,3 +2158,7 @@
 
   start();
 })();
+
+
+
+
