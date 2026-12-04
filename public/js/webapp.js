@@ -1,3 +1,4 @@
+
 (() => {
   const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   const app = document.getElementById('app');
@@ -94,6 +95,11 @@
     document.getElementById('toast-root').append(el);
     setTimeout(() => el.remove(), 3400);
   };
+
+  // Membandingkan data tanpa mengubah referensi state.
+  function sameData(a, b) {
+    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  }
 
   async function api(path, options = {}) {
     const headers = {
@@ -353,7 +359,6 @@
 
     document.getElementById('logout-btn')?.addEventListener('click', () => logout());
 
-    // DARK MODE BUTTON
     document.getElementById('theme-toggle')?.addEventListener('click', toggleTheme);
     applyTheme(localStorage.getItem('kasflow_theme') || 'light');
 
@@ -563,6 +568,9 @@
       root.querySelectorAll('[data-goto]').forEach(b => {
         b.onclick = () => go(b.dataset.goto);
       });
+
+      // Memasang event tombol bukti transaksi pada dashboard.
+      bindTableActions(root);
     });
   }
 
@@ -1589,6 +1597,11 @@
   async function showProof(id) {
     try {
       const blob = await api(`/transactions/${id}/proof`);
+
+      if (!(blob instanceof Blob)) {
+        throw new Error('Format bukti transaksi dari server tidak sesuai.');
+      }
+
       const url = URL.createObjectURL(blob);
 
       const m = modal(
@@ -1783,7 +1796,7 @@
     };
   }
 
-  // AUTO-REFRESH SEMUA HALAMAN
+  // AUTO-REFRESH TANPA MEMBUAT ULANG TOMBOL JIKA DATA TIDAK BERUBAH.
   function startAutoRefresh() {
     clearInterval(autoRefreshTimer);
     autoRefreshTimer = null;
@@ -1810,7 +1823,6 @@
 
       if (!allowedPages.includes(currentPage)) return;
 
-      // Halaman khusus Admin tidak dijalankan untuk Karyawan.
       if (
         !isAdmin() &&
         ['categories', 'users', 'reports'].includes(currentPage)
@@ -1818,7 +1830,7 @@
         return;
       }
 
-      // Jangan menggambar ulang halaman ketika pengguna sedang mengetik.
+      // Jangan refresh saat pengguna sedang mengetik atau memilih filter.
       const active = document.activeElement;
 
       if (
@@ -1834,6 +1846,9 @@
       try {
         // DASHBOARD
         if (currentPage === 'dashboard') {
+          const oldDashboard = JSON.stringify(state.dashboard ?? null);
+          const oldTransactions = JSON.stringify(state.transactions ?? []);
+
           await loadDashboard();
 
           if (
@@ -1841,32 +1856,40 @@
             root !== document.getElementById('page-content')
           ) return;
 
-          const d = state.dashboard || {};
-          const stats = root.querySelectorAll('.stat-value');
+          const dashboardChanged =
+            oldDashboard !== JSON.stringify(state.dashboard ?? null);
 
-          if (stats.length >= 4) {
-            stats[0].textContent = money(d.total_income);
-            stats[1].textContent = money(d.total_expense);
-            stats[2].textContent = money(d.balance);
-            stats[3].textContent = Number(
-              d.total_transactions || 0
-            ).toLocaleString('id-ID');
+          const transactionsChanged =
+            oldTransactions !== JSON.stringify(state.transactions ?? []);
+
+          if (dashboardChanged) {
+            const d = state.dashboard || {};
+            const stats = root.querySelectorAll('.stat-value');
+
+            if (stats.length >= 4) {
+              stats[0].textContent = money(d.total_income);
+              stats[1].textContent = money(d.total_expense);
+              stats[2].textContent = money(d.balance);
+              stats[3].textContent = Number(
+                d.total_transactions || 0
+              ).toLocaleString('id-ID');
+            }
           }
 
-          const chart = root.querySelector('#chart-area');
+          if (transactionsChanged) {
+            const chart = root.querySelector('#chart-area');
 
-          if (chart) {
-            chart.innerHTML = chartMarkup(state.transactions);
-          }
+            if (chart) {
+              chart.innerHTML = chartMarkup(state.transactions);
+            }
 
-          const panel = root.querySelector('.table-panel');
+            const panel = root.querySelector('.table-panel');
 
-          if (panel) {
-            const oldTable = panel.querySelector(
-              '.table-wrap, .empty-state'
-            );
+            if (panel) {
+              const oldTable = panel.querySelector(
+                '.table-wrap, .empty-state'
+              );
 
-            if (oldTable) {
               const temp = document.createElement('div');
 
               temp.innerHTML = transactionTable(
@@ -1874,9 +1897,12 @@
                 false
               );
 
-              if (temp.firstElementChild) {
+              if (oldTable && temp.firstElementChild) {
                 oldTable.replaceWith(temp.firstElementChild);
               }
+
+              // Event tombol bukti dipasang lagi setelah tabel berubah.
+              bindTableActions(root);
             }
           }
         }
@@ -1896,27 +1922,38 @@
             root !== document.getElementById('page-content')
           ) return;
 
-          state.transactions = getData(res) || [];
-          state.meta = res.meta || null;
+          const newTransactions = getData(res) || [];
+          const newMeta = res.meta || null;
+
+          const transactionsChanged =
+            !sameData(state.transactions, newTransactions);
+
+          const metaChanged =
+            !sameData(state.meta, newMeta);
+
+          state.transactions = newTransactions;
+          state.meta = newMeta;
 
           const panel = root.querySelector('.table-panel');
 
           if (!panel) return;
 
-          const subtitle = panel.querySelector(
-            '.table-toolbar .panel-sub'
-          );
+          if (metaChanged) {
+            const subtitle = panel.querySelector(
+              '.table-toolbar .panel-sub'
+            );
 
-          if (subtitle) {
-            subtitle.textContent =
-              `${state.meta?.total ?? state.transactions.length} transaksi ditemukan`;
+            if (subtitle) {
+              subtitle.textContent =
+                `${state.meta?.total ?? state.transactions.length} transaksi ditemukan`;
+            }
           }
 
-          const oldTable = panel.querySelector(
-            '.table-wrap, .empty-state'
-          );
+          if (transactionsChanged) {
+            const oldTable = panel.querySelector(
+              '.table-wrap, .empty-state'
+            );
 
-          if (oldTable) {
             const temp = document.createElement('div');
 
             temp.innerHTML = transactionTable(
@@ -1924,62 +1961,117 @@
               true
             );
 
-            if (temp.firstElementChild) {
+            if (oldTable && temp.firstElementChild) {
               oldTable.replaceWith(temp.firstElementChild);
             }
+
+            bindTableActions(root);
           }
 
-          const pagination = panel.querySelector('.pagination');
+          if (metaChanged) {
+            const pagination = panel.querySelector('.pagination');
 
-          if (pagination) {
-            pagination.innerHTML = `
-              <button id="prev-page"
-                ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>
-                Sebelumnya
-              </button>
+            if (pagination) {
+              pagination.innerHTML = `
+                <button id="prev-page"
+                  ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>
+                  Sebelumnya
+                </button>
 
-              <span>
-                Halaman ${state.meta?.current_page || 1}
-                dari ${state.meta?.last_page || 1}
-              </span>
+                <span>
+                  Halaman ${state.meta?.current_page || 1}
+                  dari ${state.meta?.last_page || 1}
+                </span>
 
-              <button id="next-page"
-                ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>
-                Selanjutnya
-              </button>
-            `;
+                <button id="next-page"
+                  ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>
+                  Selanjutnya
+                </button>
+              `;
 
-            pagination.querySelector('#prev-page').onclick = () => {
-              if (state.pageNo > 1) {
-                state.pageNo--;
-                transactionsPage(root).catch(e => toast(e.message, true));
-              }
-            };
+              pagination.querySelector('#prev-page').onclick = () => {
+                if (state.pageNo > 1) {
+                  state.pageNo--;
+                  transactionsPage(root).catch(e => toast(e.message, true));
+                }
+              };
 
-            pagination.querySelector('#next-page').onclick = () => {
-              if (state.pageNo < (state.meta?.last_page || 1)) {
-                state.pageNo++;
-                transactionsPage(root).catch(e => toast(e.message, true));
-              }
-            };
+              pagination.querySelector('#next-page').onclick = () => {
+                if (state.pageNo < (state.meta?.last_page || 1)) {
+                  state.pageNo++;
+                  transactionsPage(root).catch(e => toast(e.message, true));
+                }
+              };
+            }
           }
-
-          bindTableActions(root);
         }
 
         // KATEGORI
         else if (currentPage === 'categories' && isAdmin()) {
-          await categoriesPage(root);
+          const oldCategories = JSON.stringify(state.categories ?? []);
+
+          const response = await api('/categories');
+          const newCategories = getData(response) || [];
+
+          if (
+            state.page !== currentPage ||
+            root !== document.getElementById('page-content')
+          ) return;
+
+          if (oldCategories !== JSON.stringify(newCategories)) {
+            state.categories = newCategories;
+            await categoriesPage(root);
+          }
         }
 
         // PENGGUNA
         else if (currentPage === 'users' && isAdmin()) {
-          await usersPage(root);
+          const oldUsers = JSON.stringify(state.users ?? []);
+
+          const response = await api('/users');
+          const newUsers = getData(response) || [];
+
+          if (
+            state.page !== currentPage ||
+            root !== document.getElementById('page-content')
+          ) return;
+
+          if (oldUsers !== JSON.stringify(newUsers)) {
+            state.users = newUsers;
+            await usersPage(root);
+          }
         }
 
         // LAPORAN
         else if (currentPage === 'reports' && isAdmin()) {
-          await reportsPage(root);
+          const oldReport = JSON.stringify(state.report ?? null);
+
+          const p = new URLSearchParams();
+
+          if (state.filters.start_date) {
+            p.set('start_date', state.filters.start_date);
+          }
+
+          if (state.filters.end_date) {
+            p.set('end_date', state.filters.end_date);
+          }
+
+          if (state.filters.type) {
+            p.set('type', state.filters.type);
+          }
+
+          const response = await api(`/reports?${p}`);
+          const newReport = getData(response);
+
+          if (
+            state.page !== currentPage ||
+            root !== document.getElementById('page-content')
+          ) return;
+
+          if (oldReport !== JSON.stringify(newReport ?? null)) {
+            state.report = newReport;
+            await reportsPage(root);
+          }
         }
 
       } catch (error) {
