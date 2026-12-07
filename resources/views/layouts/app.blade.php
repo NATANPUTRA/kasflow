@@ -43,7 +43,7 @@
 </script>
 
     <!-- Main JavaScript -->
-    <script src="{{ asset('js/webapp.js') }}?v=4"></script>
+    <script src="{{ asset('js/webapp.js') }}?v=5"></script>
 
     @stack('scripts')
 

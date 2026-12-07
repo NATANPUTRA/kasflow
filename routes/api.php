@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\ReceiptOcrController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\TransactionProofController;
 use App\Http\Controllers\Api\UserController;
@@ -16,6 +17,9 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
+
+    // AI receipt OCR (authenticated users only)
+    Route::post('/ocr/receipt', [ReceiptOcrController::class, 'analyze']);
 
     // Dashboard (scoped by role)
     Route::get('/dashboard', [DashboardController::class, 'index']);

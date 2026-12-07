@@ -1623,6 +1623,15 @@
               </div>
               <span class="ocr-chip">OCR</span>
             </div>
+            <div class="form-group" style="margin:12px 0">
+              <label for="ocr-mode">Metode pembacaan</label>
+              <select class="select" id="ocr-mode">
+                <option value="auto" selected>Otomatis — Tesseract + AI</option>
+                <option value="tesseract">Tesseract saja (lokal)</option>
+                <option value="ai">AI saja</option>
+              </select>
+              <span class="hint">Mode otomatis memakai Tesseract lalu AI untuk memeriksa hasilnya. AI membutuhkan koneksi internet.</span>
+            </div>
             <div class="ocr-actions">
               <button type="button" class="btn btn-primary" id="scan-receipt">
                 <i class="bi bi-camera"></i> Foto / Pilih Nota
@@ -1923,6 +1932,18 @@
             return candidates[0]?.amount || 0;
         }
 
+        async function requestAiReceiptOcr(file) {
+            const formData = new FormData();
+            formData.append("image", file);
+
+            const response = await api("/ocr/receipt", {
+                method: "POST",
+                body: formData,
+            });
+
+            return getData(response);
+        }
+
         async function runReceiptOcr(file) {
             if (!file) return;
             if (!file.type.startsWith("image/")) {
@@ -1934,6 +1955,7 @@
                 return;
             }
 
+            const mode = m.querySelector("#ocr-mode")?.value || "auto";
             showPreview(file);
             ocrStatus.textContent = "Menyiapkan pembacaan nota...";
             ocrStatus.classList.remove("success", "error");
@@ -1942,59 +1964,106 @@
             ocrDetails.hidden = true;
             ocrRawText.textContent = "";
 
-            try {
-                const Tesseract = await loadTesseract();
-                const result = await Tesseract.recognize(file, "ind+eng", {
-                    logger: (info) => {
-                        if (info.status === "recognizing text") {
-                            const percent = Math.round(
-                                (info.progress || 0) * 100,
-                            );
-                            ocrStatus.textContent = `Membaca nota... ${percent}%`;
-                            ocrProgress.style.setProperty(
-                                "--progress",
-                                `${percent}%`,
-                            );
-                        } else if (info.status) {
-                            ocrStatus.textContent =
-                                "Memproses nota: " + info.status;
-                        }
-                    },
-                });
+            let tesseractAmount = null;
+            let tesseractText = "";
+            let tesseractConfidence = 0;
+            let aiResult = null;
+            let aiError = null;
 
-                const rawText = result.data?.text || "";
-                const detected = findReceiptAmount(rawText);
-                ocrRawText.textContent =
-                    rawText.trim() || "Tidak ada teks yang berhasil dibaca.";
+            try {
+                if (mode !== "ai") {
+                    ocrStatus.textContent = "Membaca nota dengan Tesseract...";
+                    const Tesseract = await loadTesseract();
+                    const result = await Tesseract.recognize(file, "ind+eng", {
+                        logger: (info) => {
+                            if (info.status === "recognizing text") {
+                                const percent = Math.round((info.progress || 0) * 100);
+                                ocrStatus.textContent = `Tesseract membaca nota... ${percent}%`;
+                                ocrProgress.style.setProperty("--progress", `${percent}%`);
+                            }
+                        },
+                    });
+
+                    tesseractText = result.data?.text || "";
+                    tesseractAmount = findReceiptAmount(tesseractText) || null;
+                    tesseractConfidence = Number(result.data?.confidence || 0);
+                }
+
+                if (mode === "ai" || mode === "auto") {
+                    ocrStatus.textContent = mode === "ai"
+                        ? "AI sedang membaca nota..."
+                        : "AI sedang memeriksa hasil Tesseract...";
+                    ocrProgress.style.setProperty("--progress", "75%");
+
+                    try {
+                        aiResult = await requestAiReceiptOcr(file);
+                    } catch (error) {
+                        aiError = error;
+                    }
+                }
+
+                const aiAmount =
+    Number(aiResult?.amount) ||
+    findReceiptAmount(aiResult?.raw_text || "") ||
+    null;
+                const aiConfidence = Number(aiResult?.confidence || 0);
+                let detected = null;
+                let sourceLabel = "";
+
+                if (mode === "ai") {
+                    detected = aiAmount;
+                    sourceLabel = "AI";
+                } else if (mode === "tesseract") {
+                    detected = tesseractAmount;
+                    sourceLabel = "Tesseract";
+                } else {
+                    // AI menjadi pemeriksa kedua. Gunakan hasil AI hanya jika model
+                    // menyatakan nominalnya cukup yakin; jika tidak, pertahankan OCR lokal.
+                    if (aiAmount && aiConfidence >= 0.65) {
+                        detected = aiAmount;
+                        sourceLabel = "AI (verifikasi)";
+                    } else {
+                        detected = tesseractAmount;
+                        sourceLabel = "Tesseract";
+                    }
+                }
+
+                const combinedText = [
+                    tesseractText ? "HASIL TESSERACT:\n" + tesseractText : "",
+                    aiResult?.raw_text ? "HASIL AI:\n" + aiResult.raw_text : "",
+                ].filter(Boolean).join("\n\n");
+
+                ocrRawText.textContent = combinedText || "Tidak ada teks yang berhasil dibaca.";
                 ocrDetails.hidden = false;
                 ocrProgress.style.setProperty("--progress", "100%");
                 ocrProgress.hidden = true;
 
                 if (!detected) {
-                    ocrStatus.textContent =
-                        "Nominal total belum ditemukan. Isi nominal secara manual atau coba foto yang lebih jelas.";
+                    ocrStatus.textContent = aiError
+                        ? `${aiError.message} Nominal belum ditemukan. Isi secara manual atau coba foto ulang.`
+                        : "Nominal total belum ditemukan. Isi secara manual atau coba foto nota yang lebih jelas.";
                     ocrStatus.classList.add("error");
-                    toast(
-                        "OCR belum menemukan nominal. Silakan periksa foto.",
-                        true,
-                    );
+                    toast("OCR belum menemukan nominal. Silakan periksa foto.", true);
                     return;
                 }
 
-                console.log('OCR RAW:', rawText);
-                console.log('OCR DETECTED:', detected);
-
                 amountInput.value = formatAmount(detected);
                 updateChange();
-                ocrStatus.textContent = `Nominal terdeteksi ${money(detected)}. Periksa hasil scan sebelum menyimpan.`;
+
+                let statusText = `Nominal ${money(detected)} terdeteksi melalui ${sourceLabel}. Periksa sebelum menyimpan.`;
+                if (mode === "auto" && aiError) {
+                    statusText += " AI tidak tersedia; hasil Tesseract digunakan.";
+                } else if (mode === "auto" && aiAmount && aiConfidence < 0.65) {
+                    statusText += " Keyakinan AI rendah; hasil Tesseract dipertahankan.";
+                }
+
+                ocrStatus.textContent = statusText;
                 ocrStatus.classList.add("success");
-                toast("Nota berhasil dibaca. Nominal sudah dimasukkan.");
+                toast("Scan selesai. Periksa nominal sebelum menyimpan.");
             } catch (error) {
                 console.error("OCR error:", error);
                 ocrProgress.hidden = true;
-                ocrStatus.textContent =
-                    error.message ||
-                    "OCR gagal dijalankan. Periksa koneksi internet.";
+                ocrStatus.textContent = error.message || "OCR gagal dijalankan.";
                 ocrStatus.classList.add("error");
                 toast(error.message || "Gagal membaca nota.", true);
             }
