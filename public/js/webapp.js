@@ -1981,6 +1981,9 @@
                     return;
                 }
 
+                console.log('OCR RAW:', rawText);
+                console.log('OCR DETECTED:', detected);
+
                 amountInput.value = formatAmount(detected);
                 updateChange();
                 ocrStatus.textContent = `Nominal terdeteksi ${money(detected)}. Periksa hasil scan sebelum menyimpan.`;
