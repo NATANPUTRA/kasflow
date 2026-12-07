@@ -67,10 +67,14 @@
   }).format(Number(n || 0));
 
   const formatAmount = value => {
+<<<<<<< HEAD
     // API mengirim nominal decimal seperti 150000.00; buang .00 agar
     // tidak terbaca sebagai 15.000.000 saat form edit dibuka.
     const normalized = String(value ?? '').trim().replace(/[.,]00$/, '');
     const digits = normalized.replace(/\D/g, '');
+=======
+    const digits = String(value ?? '').replace(/\D/g, '');
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
     return digits ? Number(digits).toLocaleString('id-ID') : '';
   };
 
@@ -124,7 +128,10 @@
     }
 
     const res = await fetch(`${API}${path}`, {
+<<<<<<< HEAD
       cache: 'no-store',
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
       ...options,
       headers
     });
@@ -190,7 +197,11 @@
 
     else if (state.page === 'transactions') {
       const params = new URLSearchParams({
+<<<<<<< HEAD
         per_page: state.filters.per_page || 15,
+=======
+        per_page: 15,
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         page: state.pageNo,
         ...state.filters
       });
@@ -332,10 +343,17 @@
           <div class="brand-name">Kas<span>Flow</span></div>
         </div>
         <div>
+<<<<<<< HEAD
           <h1>Atur keuangan dengan mudah dan praktis.</h1>
           <p>Catat pemasukan, pengeluaran, dan bukti transaksi dalam satu sistem yang mudah digunakan.</p>
         </div>
         <small>© ${new Date().getFullYear()} KasFlow · Sistem Keuangan </small>
+=======
+          <h1>Kelola keuangan perusahaan dengan lebih teratur.</h1>
+          <p>Catat pemasukan, pengeluaran, dan bukti transaksi dalam satu sistem yang mudah digunakan.</p>
+        </div>
+        <small>© ${new Date().getFullYear()} KasFlow · Sistem Keuangan Internal</small>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
       </section>
 
       <section class="login-form-side">
@@ -351,23 +369,40 @@
           <div class="form-group">
             <label>Email</label>
             <input class="field" type="email" name="email"
+<<<<<<< HEAD
               placeholder="Masukkan Username" required
+=======
+              placeholder="nama@perusahaan.com" required
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
               autocomplete="username">
           </div>
 
           <div class="form-group">
             <label>Password</label>
             <input class="field" type="password" name="password"
+<<<<<<< HEAD
               placeholder="Masukkan Password" required
+=======
+              placeholder="Masukkan password" required
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
               autocomplete="current-password">
           </div>
 
           <button class="btn btn-primary" type="submit">
+<<<<<<< HEAD
             <i class="bi bi-box-arrow-in-right"></i> Masuk
           </button>
 
           <div class="login-note">
             Gunakan akun yang telah dibuat.
+=======
+            <i class="bi bi-box-arrow-in-right"></i> Masuk ke sistem
+          </button>
+
+          <div class="login-note">
+            Gunakan akun yang telah dibuat oleh administrator.<br>
+            Jika belum memiliki akun, hubungi admin perusahaan.
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
           </div>
         </form>
       </section>
@@ -460,7 +495,11 @@
 
             <div style="min-width:0;flex:1">
               <strong>${name}</strong>
+<<<<<<< HEAD
               <small>${isAdmin() ? 'Admin' : 'User'}</small>
+=======
+              <small>${isAdmin() ? 'Administrator' : 'Karyawan'}</small>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             </div>
 
             <button class="icon-btn" id="logout-btn" title="Keluar">
@@ -504,7 +543,11 @@
               <div class="avatar">${initials(name)}</div>
               <div>
                 <strong>${name}</strong>
+<<<<<<< HEAD
                 <small>${isAdmin() ? 'Admin' : 'User'}</small>
+=======
+                <small>${isAdmin() ? 'Admin' : 'Karyawan'}</small>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
               </div>
             </div>
           </div>
@@ -835,6 +878,7 @@
 
   async function transactionsPage(root) {
     const pageAtStart = state.page;
+<<<<<<< HEAD
     const [categoryResponse, userResponse] = await Promise.all([
       api('/categories'),
       isAdmin() ? api('/users').catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
@@ -860,11 +904,30 @@
     const userOptions = users.map(u =>
       `<option value="${u.id}" ${String(state.filters.user_id || '') === String(u.id) ? 'selected' : ''}>${esc(u.name)}</option>`
     ).join('');
+=======
+
+    const params = new URLSearchParams({
+      per_page: 15,
+      page: state.pageNo,
+      ...state.filters
+    });
+
+    const res = await api(`/transactions?${params}`);
+
+    if (
+      state.page !== pageAtStart ||
+      root !== document.getElementById('page-content')
+    ) return;
+
+    state.transactions = getData(res) || [];
+    state.meta = res.meta || null;
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
 
     root.innerHTML = `
       <div class="welcome">
         <div>
           <h1>Transaksi</h1>
+<<<<<<< HEAD
           <p>${isAdmin() ? 'Pantau dan kelola seluruh pencatatan keuangan.' : 'Catat dan pantau transaksi yang kamu buat.'}</p>
         </div>
         <button class="btn btn-primary" id="add-transaction"><i class="bi bi-plus-lg"></i> Tambah transaksi</button>
@@ -899,10 +962,75 @@
         <div class="pagination transaction-pagination">
           <span>Menampilkan ${state.transactions.length ? ((state.meta.current_page - 1) * state.meta.per_page + 1) : 0}–${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
           <div><button id="prev-page" ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${state.meta?.current_page || 1} / ${state.meta?.last_page || 1}</span><button id="next-page" ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>Selanjutnya</button></div>
+=======
+          <p>
+            ${isAdmin()
+              ? 'Pantau dan kelola seluruh transaksi perusahaan.'
+              : 'Catat dan pantau transaksi yang kamu buat.'}
+          </p>
+        </div>
+
+        <button class="btn btn-primary" id="add-transaction">
+          <i class="bi bi-plus-lg"></i> Tambah transaksi
+        </button>
+      </div>
+
+      <div class="panel table-panel">
+        <div class="table-toolbar">
+          <div>
+            <div class="panel-title">Daftar transaksi</div>
+            <div class="panel-sub">
+              ${state.meta?.total ?? state.transactions.length} transaksi ditemukan
+            </div>
+          </div>
+
+          <div class="filters">
+            <input class="field" id="filter-start" type="date"
+              aria-label="Dari tanggal"
+              value="${esc(state.filters.start_date || '')}">
+
+            <input class="field" id="filter-end" type="date"
+              aria-label="Sampai tanggal"
+              value="${esc(state.filters.end_date || '')}">
+
+            <select class="select" id="filter-type">
+              <option value="">Semua jenis</option>
+              <option value="income" ${state.filters.type === 'income' ? 'selected' : ''}>
+                Pemasukan
+              </option>
+              <option value="expense" ${state.filters.type === 'expense' ? 'selected' : ''}>
+                Pengeluaran
+              </option>
+            </select>
+
+            <button class="btn btn-light btn-sm" id="apply-filter">Filter</button>
+            <button class="btn btn-light btn-sm" id="reset-filter">Reset</button>
+          </div>
+        </div>
+
+        ${transactionTable(state.transactions, true)}
+
+        <div class="pagination">
+          <button id="prev-page"
+            ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>
+            Sebelumnya
+          </button>
+
+          <span>
+            Halaman ${state.meta?.current_page || 1}
+            dari ${state.meta?.last_page || 1}
+          </span>
+
+          <button id="next-page"
+            ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>
+            Selanjutnya
+          </button>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         </div>
       </div>`;
 
     document.getElementById('add-transaction').onclick = () => openTransactionModal();
+<<<<<<< HEAD
     document.getElementById('apply-filter').onclick = () => {
       state.filters = {
         q: document.getElementById('filter-search').value.trim(),
@@ -930,10 +1058,55 @@
     };
     document.getElementById('export-transactions').onclick = () => exportFilteredTransactions();
     document.getElementById('filter-search').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('apply-filter').click(); });
+=======
+
+    document.getElementById('apply-filter').onclick = () => {
+      state.filters = {
+        start_date: document.getElementById('filter-start').value,
+        end_date: document.getElementById('filter-end').value,
+        type: document.getElementById('filter-type').value
+      };
+
+      state.pageNo = 1;
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
+      transactionsPage(root).catch(e => toast(e.message, true));
+    };
+
+    document.getElementById('reset-filter').onclick = () => {
+      state.filters = {};
+      state.pageNo = 1;
+      lastUpdatePage = null;
+      lastUpdateSignature = null;
+
+      transactionsPage(root).catch(e => toast(e.message, true));
+    };
+
+    document.getElementById('prev-page').onclick = () => {
+      if (state.pageNo > 1) {
+        state.pageNo--;
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
+        transactionsPage(root).catch(e => toast(e.message, true));
+      }
+    };
+
+    document.getElementById('next-page').onclick = () => {
+      if (state.pageNo < (state.meta?.last_page || 1)) {
+        state.pageNo++;
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
+        transactionsPage(root).catch(e => toast(e.message, true));
+      }
+    };
+
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
     bindTableActions(root);
   }
 
   function transactionTable(items, actions) {
+<<<<<<< HEAD
     if (!items?.length) return `<div class="empty-state"><i class="bi bi-receipt"></i><strong>Belum ada transaksi</strong><span>Coba ubah filter atau tambahkan transaksi baru.</span></div>`;
     return `<div class="table-wrap"><table class="transactions-table"><thead><tr><th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? '<th>Dibuat oleh</th>' : ''}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${items.map(t => `
       <tr>
@@ -974,6 +1147,81 @@
       m.querySelector('.modal-foot [data-close]').style.display = 'none';
       m.querySelector('[data-proof]')?.addEventListener('click', () => showProof(t.id));
     } catch (e) { toast(e.message, true); }
+=======
+    if (!items?.length) {
+      return `
+        <div class="empty-state">
+          <i class="bi bi-receipt"></i>
+          <strong>Belum ada transaksi</strong>
+          <span>Transaksi yang dicatat akan tampil di sini.</span>
+        </div>`;
+    }
+
+    return `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Jenis</th>
+              <th>Keterangan</th>
+              ${isAdmin() ? '<th>Dibuat oleh</th>' : ''}
+              <th>Kategori</th>
+              <th>Nominal</th>
+              <th>Bukti</th>
+              ${actions && isAdmin() ? '<th>Aksi</th>' : ''}
+            </tr>
+          </thead>
+
+          <tbody>
+            ${items.map(t => `
+              <tr>
+                <td>${dateFmt(t.transaction_date)}</td>
+
+                <td>
+                  <span class="type-pill ${t.type}">
+                    <i class="bi bi-${t.type === 'income' ? 'arrow-down-left' : 'arrow-up-right'}"></i>
+                    ${t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
+                  </span>
+                </td>
+
+                <td><strong>${esc(t.description || '-')}</strong></td>
+
+                ${isAdmin()
+                  ? `<td>${esc(t.user?.name || t.user_name || '-')}</td>`
+                  : ''}
+
+                <td>${esc(t.category?.name || t.category_name || '-')}</td>
+
+                <td class="${t.type === 'income' ? 'amount-income' : 'amount-expense'}">
+                  ${t.type === 'income' ? '+' : '−'} ${money(t.amount)}
+                </td>
+
+                <td>
+                  ${Number(t.proofs_count || t.proofs?.length || 0) > 0 || t.has_proof
+                    ? `<button class="proof-link" data-proof="${t.id}">
+                        <i class="bi bi-image"></i> Lihat
+                      </button>`
+                    : '<span style="color:#aab4ad">Belum ada</span>'}
+                </td>
+
+                ${actions && isAdmin()
+                  ? `<td>
+                      <button class="btn btn-light btn-sm" data-edit-tx="${t.id}">
+                        <i class="bi bi-pencil"></i>
+                      </button>
+
+                      <button class="btn btn-danger btn-sm" data-delete-tx="${t.id}">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </td>`
+                  : ''}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>`;
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
   }
 
   // Event delegation: listener tetap aktif meskipun tabel diganti
@@ -998,6 +1246,7 @@
         return;
       }
 
+<<<<<<< HEAD
       const viewButton = target.closest('[data-view-tx]');
 
       if (viewButton && root.contains(viewButton)) {
@@ -1006,6 +1255,8 @@
         return;
       }
 
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
       const editButton = target.closest('[data-edit-tx]');
 
       if (editButton && root.contains(editButton)) {
@@ -1123,7 +1374,11 @@
       <div class="welcome">
         <div>
           <h1>Pengguna</h1>
+<<<<<<< HEAD
           <p>Kelola akun admin dan User yang dapat mengakses sistem.</p>
+=======
+          <p>Kelola akun admin dan karyawan yang dapat mengakses sistem.</p>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         </div>
 
         <button class="btn btn-primary" id="add-user">
@@ -1156,7 +1411,11 @@
                 <tr>
                   <td><strong>${esc(u.name)}</strong></td>
                   <td>${esc(u.email)}</td>
+<<<<<<< HEAD
                   <td>${u.role === 'admin' ? 'Admin' : 'User'}</td>
+=======
+                  <td>${u.role === 'admin' ? 'Administrator' : 'Karyawan'}</td>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
                   <td>
                     <span class="status-pill ${u.is_active ? 'active' : 'inactive'}">
                       ${u.is_active ? 'Aktif' : 'Nonaktif'}
@@ -1215,7 +1474,11 @@
       <div class="welcome">
         <div>
           <h1>Laporan keuangan</h1>
+<<<<<<< HEAD
           <p>Ringkasan dan daftar transaksi berdasarkan periode.</p>
+=======
+          <p>Ringkasan dan daftar transaksi perusahaan berdasarkan periode.</p>
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         </div>
 
         <button class="btn btn-light" id="export-report">
@@ -1314,6 +1577,7 @@
     bindTableActions(root);
   }
 
+<<<<<<< HEAD
   async function exportFilteredTransactions() {
     const button = document.getElementById('export-transactions');
     if (button) { button.disabled = true; button.innerHTML = '<i class="bi bi-hourglass-split"></i> Menyiapkan...'; }
@@ -1338,6 +1602,8 @@
     }
   }
 
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
   function exportCSV(rows) {
     const head = [
       'Tanggal',
@@ -1345,9 +1611,13 @@
       'Keterangan',
       'Kategori',
       'Pengguna',
+<<<<<<< HEAD
       'Nominal',
       'Uang Dibayar/Diterima',
       'Kembalian'
+=======
+      'Nominal'
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
     ];
 
     const lines = [
@@ -1358,9 +1628,13 @@
         t.description,
         t.category?.name || '',
         t.user?.name || '',
+<<<<<<< HEAD
         t.amount,
         t.cash_received ?? '',
         t.change_amount ?? ''
+=======
+        t.amount
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
       ])
     ];
 
@@ -1467,6 +1741,7 @@
             value="${esc(formatAmount(existing?.amount || ''))}" required>
         </div>
 
+<<<<<<< HEAD
         <div class="form-group" id="cash-received-group">
           <label id="cash-received-label">Uang dibayarkan (Rp)</label>
           <input class="field" type="text" id="tx-cash-received"
@@ -1483,6 +1758,8 @@
           <span class="hint" id="tx-change-hint">Otomatis dihitung dari uang diterima dikurangi nominal.</span>
         </div>
 
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         <div class="form-group full">
           <label>Keterangan *</label>
           <textarea class="field" name="description"
@@ -1490,6 +1767,7 @@
         </div>
 
         <div class="form-group full">
+<<<<<<< HEAD
           <div class="ocr-card">
             <div class="ocr-card-head">
               <div class="ocr-icon"><i class="bi bi-upc-scan"></i></div>
@@ -1516,6 +1794,8 @@
         </div>
 
         <div class="form-group full">
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
           <label>Foto bukti transaksi</label>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
@@ -1572,6 +1852,7 @@
 
     const form = m.querySelector('#transaction-form');
     const amountInput = m.querySelector('#tx-amount');
+<<<<<<< HEAD
     const cashReceivedInput = m.querySelector('#tx-cash-received');
     const changeDisplay = m.querySelector('#tx-change-display');
     const changeHint = m.querySelector('#tx-change-hint');
@@ -1582,6 +1863,8 @@
     const ocrRawText = m.querySelector('#ocr-raw-text');
     const ocrInput = m.querySelector('#ocr-input');
     const ocrStatus = m.querySelector('#ocr-status');
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
     const typeEl = m.querySelector('#tx-type');
     const categoryEl = m.querySelector('#tx-category');
 
@@ -1649,6 +1932,7 @@
       previewBox.style.display = 'none';
     }
 
+<<<<<<< HEAD
     function numericValue(value) {
       return Number(String(value ?? '').replace(/\D/g, '')) || 0;
     }
@@ -1810,6 +2094,13 @@
     typeEl.addEventListener('change', () => {
       updateCashLabels();
       updateChange();
+=======
+    amountInput.addEventListener('input', () => {
+      amountInput.value = formatAmount(amountInput.value);
+    });
+
+    typeEl.addEventListener('change', () => {
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
       categoryEl.innerHTML = cats
         .filter(c => c.is_active && c.type === typeEl.value)
         .map(c => `<option value="${c.id}">${esc(c.name)}</option>`)
@@ -1939,9 +2230,12 @@
         transaction_date: fd.get('transaction_date'),
         category_id: Number(fd.get('category_id')),
         amount: Number(String(fd.get('amount') || '').replace(/\D/g, '')),
+<<<<<<< HEAD
         cash_received: String(fd.get('cash_received') || '').trim()
           ? Number(String(fd.get('cash_received')).replace(/\D/g, ''))
           : null,
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         description: fd.get('description')
       };
 
@@ -2001,6 +2295,7 @@
     }
   }
 
+<<<<<<< HEAD
   // Pop-up konfirmasi hapus (pengganti confirm() bawaan browser)
   function confirmDelete({ title, message, detail = '', confirmLabel = 'Ya, hapus', onConfirm }) {
     const m = modal(
@@ -2052,6 +2347,20 @@
         await refreshCurrent();
       }
     });
+=======
+  async function deleteTransaction(id) {
+    if (!confirm('Hapus transaksi ini? Tindakan ini tidak dapat dibatalkan.')) {
+      return;
+    }
+
+    try {
+      await api(`/transactions/${id}`, { method: 'DELETE' });
+      toast('Transaksi dihapus.');
+      await refreshCurrent();
+    } catch (e) {
+      toast(e.message, true);
+    }
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
   }
 
   async function showProof(id) {
@@ -2158,6 +2467,7 @@
   }
 
   async function deleteCategory(id) {
+<<<<<<< HEAD
     confirmDelete({
       title: 'Hapus kategori?',
       message: 'Apakah kamu yakin ingin menghapus kategori ini?',
@@ -2168,6 +2478,20 @@
         await refreshCurrent();
       }
     });
+=======
+    if (!confirm('Hapus kategori ini? Kategori yang sudah dipakai transaksi tidak dapat dihapus.')) {
+      return;
+    }
+
+    try {
+      await api(`/categories/${id}`, { method: 'DELETE' });
+      toast('Kategori dihapus.');
+
+      await refreshCurrent();
+    } catch (e) {
+      toast(e.message, true);
+    }
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
   }
 
   function openUserModal(user = null) {
@@ -2190,7 +2514,11 @@
           <label>Role *</label>
           <select class="select" name="role">
             <option value="employee" ${user?.role !== 'admin' ? 'selected' : ''}>
+<<<<<<< HEAD
               User
+=======
+              Karyawan
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             </option>
             <option value="admin" ${user?.role === 'admin' ? 'selected' : ''}>
               Admin

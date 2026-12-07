@@ -24,8 +24,11 @@ class Transaction extends Model
         'category_id',
         'type',
         'amount',
+<<<<<<< HEAD
         'cash_received',
         'change_amount',
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         'description',
         'transaction_date',
     ];
@@ -39,8 +42,11 @@ class Transaction extends Model
     {
         return [
             'amount' => 'decimal:2',
+<<<<<<< HEAD
             'cash_received' => 'decimal:2',
             'change_amount' => 'decimal:2',
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'transaction_date' => 'date',
         ];
     }

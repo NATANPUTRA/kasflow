@@ -28,9 +28,12 @@ class FilterTransactionRequest extends FormRequest
             'end_date' => ['nullable', 'date', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'type' => ['nullable', Rule::in([Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE])],
+<<<<<<< HEAD
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'q' => ['nullable', 'string', 'max:120'],
             'sort' => ['nullable', Rule::in(['newest', 'oldest', 'amount_high', 'amount_low'])],
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];
     }

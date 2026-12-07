@@ -30,6 +30,7 @@ class TransactionController extends Controller
         $validated = $request->validated();
         $user = $request->user();
 
+<<<<<<< HEAD
         $baseQuery = $this->summaryService
             ->buildFilteredQuery($validated, $user->isAdmin() ? null : $user->id);
         $summary = $this->summaryService->calculateSummary(clone $baseQuery);
@@ -44,6 +45,14 @@ class TransactionController extends Controller
             'amount_low' => $query->orderBy('amount')->orderBy('id'),
             default => $query->orderByDesc('transaction_date')->orderByDesc('id'),
         };
+=======
+        $query = $this->summaryService
+            ->buildFilteredQuery($validated, $user->isAdmin() ? null : $user->id)
+            ->with(['category:id,name,type', 'user:id,name'])
+            ->withCount('proofs')
+            ->orderByDesc('transaction_date')
+            ->orderByDesc('id');
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
 
         $perPage = (int) ($validated['per_page'] ?? 15);
         $paginator = $query->paginate($perPage);
@@ -56,7 +65,10 @@ class TransactionController extends Controller
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
+<<<<<<< HEAD
                 'summary' => $summary,
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             ]
         );
     }
@@ -73,10 +85,13 @@ class TransactionController extends Controller
             'category_id' => $validated['category_id'],
             'type' => $validated['type'],
             'amount' => $validated['amount'],
+<<<<<<< HEAD
             'cash_received' => $validated['cash_received'] ?? null,
             'change_amount' => isset($validated['cash_received'])
                 ? max((float) $validated['cash_received'] - (float) $validated['amount'], 0)
                 : null,
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'description' => $validated['description'],
             'transaction_date' => $validated['transaction_date'],
         ]);
@@ -112,6 +127,7 @@ class TransactionController extends Controller
 
         $validated = $request->validated();
 
+<<<<<<< HEAD
         $updates = collect($validated)
             ->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received'])
             ->all();
@@ -128,6 +144,13 @@ class TransactionController extends Controller
         }
 
         $transaction->update($updates);
+=======
+        $transaction->update(
+            collect($validated)
+                ->only(['category_id', 'type', 'amount', 'description', 'transaction_date'])
+                ->all()
+        );
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
 
         return $this->successResponse(
             data: new TransactionResource($transaction->fresh()),

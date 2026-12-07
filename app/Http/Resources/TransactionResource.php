@@ -20,8 +20,11 @@ class TransactionResource extends JsonResource
             'category_id' => $this->category_id,
             'type' => $this->type,
             'amount' => (string) $this->amount,
+<<<<<<< HEAD
             'cash_received' => $this->cash_received !== null ? (string) $this->cash_received : null,
             'change_amount' => $this->change_amount !== null ? (string) $this->change_amount : null,
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'description' => $this->description,
             'transaction_date' => $this->transaction_date?->format('Y-m-d'),
             'category' => $this->whenLoaded('category', fn () => [

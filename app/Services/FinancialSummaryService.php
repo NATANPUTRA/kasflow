@@ -36,6 +36,7 @@ class FinancialSummaryService
             $query->where('type', $filters['type']);
         }
 
+<<<<<<< HEAD
         if (! empty($filters['user_id']) && $scopedUserId === null) {
             $query->where('user_id', (int) $filters['user_id']);
         }
@@ -51,6 +52,8 @@ class FinancialSummaryService
             });
         }
 
+=======
+>>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
         return $query;
     }
 
