@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{base_url}}/logout"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{employee_token}}
+order: 4000

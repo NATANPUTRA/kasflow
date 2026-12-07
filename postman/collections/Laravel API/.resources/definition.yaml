@@ -1,0 +1,6 @@
+$kind: collection
+name: Laravel API
+auth:
+  type: bearer
+  credentials:
+    token: '{{token}}'

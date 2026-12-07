@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{base_url}}/reports?start_date=2026-12-01&end_date=2026-12-31"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{admin_token}}
+order: 2000

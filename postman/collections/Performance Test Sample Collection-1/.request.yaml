@@ -1,0 +1,20 @@
+$kind: http-request
+name: ""
+url: http://127.0.0.1:8000
+method: GET
+body:
+  type: json
+  content: "{\r
+
+    \    \"email\": \"user@example.com\",\r
+
+    \    \"password\": \"password123\"\r
+
+    }"
+auth:
+  type: basic
+  credentials:
+    username: testuser@example.com
+    password: password123
+settings: {}
+order: 1000

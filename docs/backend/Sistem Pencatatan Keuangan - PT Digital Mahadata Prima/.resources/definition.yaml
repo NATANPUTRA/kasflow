@@ -1,0 +1,7 @@
+$kind: collection
+description: ""
+variables:
+  base_url: http://localhost:8000/api
+  admin_token: ""
+  employee_token: ""
+  transaction_id: "1"
