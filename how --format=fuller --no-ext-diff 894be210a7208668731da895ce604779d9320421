@@ -1,0 +1,21 @@
+[33m894be21[m[33m ([m[1;36mHEAD -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m Update KasFlow features and fixes
+ CLEAN-SETUP.md                                     |  14 [32m+[m
+ README.md                                          | 120 [32m+++++[m[31m---[m
+ app/Http/Controllers/Api/TransactionController.php |  37 [32m+[m[31m--[m
+ .../Transaction/FilterTransactionRequest.php       |   3 [31m-[m
+ .../Transaction/StoreTransactionRequest.php        |   3 [31m-[m
+ .../Transaction/UpdateTransactionRequest.php       |   3 [31m-[m
+ app/Http/Resources/TransactionResource.php         |   3 [31m-[m
+ app/Models/Transaction.php                         |   6 [31m-[m
+ app/Services/FinancialSummaryService.php           |  58 [32m+++[m[31m-[m
+ public/css/webapp.css                              |   4 [31m-[m
+ public/js/webapp.js                                | 339 [32m+[m[31m--------------------[m
+ resources/views/app.blade.php                      |   6 [31m-[m
+ resources/views/auth/login.blade.php               |  17 [32m+[m[31m-[m
+ resources/views/layouts/app.blade.php              |   8 [31m-[m
+ resources/views/pages/categories.blade.php         |   2 [32m+[m[31m-[m
+ resources/views/pages/dashboard.blade.php          |   6 [32m+[m[31m-[m
+ resources/views/pages/reports.blade.php            |   2 [32m+[m[31m-[m
+ resources/views/pages/transactions.blade.php       |   2 [32m+[m[31m-[m
+ resources/views/pages/users.blade.php              |   2 [32m+[m[31m-[m
+ 19 files changed, 161 insertions(+), 474 deletions(-)
