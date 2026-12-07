@@ -1892,7 +1892,7 @@
   /\b(total|tofal|grand\s*total|jumlah|total\s*bayar|amount\s*due|net\s*total|tagihan|harus\s*dibayar)\b/i;
 
             const excludedKeywords =
-                /\b(dpp|ppn|pajak|tax|hemat|diskon|discount|kembali|change|tunai|cash|subtotal|nomor|no\.?|invoice|trx|transaksi|tanggal|telp|telepon)\b/i;
+  /\b(dpp|ppn|pajak|tax|hemat|diskon|discount|kembali|change|tunai|cash|subtotal|nomor|no\.?|invoice|trx|transaksi|tanggal|telp|telepon|sms|wa|hp|phone|kontak|customer\s*service)\b/i;
 
             const candidates = [];
 
