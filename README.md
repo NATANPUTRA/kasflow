@@ -1,59 +1,101 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# KasFlow — Sistem Keuangan DMP
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi pencatatan keuangan berbasis Laravel 12 dengan antarmuka web responsif dan REST API.
 
-## About Laravel
+## Fitur
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Login admin dan karyawan menggunakan Laravel Sanctum.
+- Dashboard ringkasan pemasukan, pengeluaran, saldo, dan transaksi terbaru.
+- Pencatatan transaksi pemasukan dan pengeluaran.
+- Foto bukti transaksi melalui kamera atau galeri, disimpan secara privat.
+- Pembacaan nominal nota menggunakan OCR Tesseract.js (memerlukan koneksi internet saat memuat library/bahasa).
+- Input uang dibayarkan/diterima dan perhitungan kembalian otomatis.
+- Pengelolaan kategori dan pengguna oleh admin.
+- Filter, pencarian, pengurutan, dan ekspor laporan CSV.
+- Mode gelap dan pembaruan data otomatis pada halaman aktif.
+- Tampilan responsif untuk desktop dan ponsel.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Persyaratan
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.2 atau lebih baru.
+- Composer 2.
+- MySQL/MariaDB dan ekstensi `pdo_mysql` PHP.
+- Node.js dan npm hanya diperlukan jika ingin membangun aset Vite. Antarmuka utama menggunakan berkas di `public/`.
 
-## Learning Laravel
+## Instalasi lokal (Windows PowerShell)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Buka terminal pada folder project yang berisi `artisan`, lalu jalankan:
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```powershell
+composer install
+Copy-Item .env.example .env
+php artisan key:generate
+```
 
-## Laravel Sponsors
+Buat database MySQL bernama `db_keuangan`, lalu sesuaikan bagian database di `.env`:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=db_keuangan
+DB_USERNAME=root
+DB_PASSWORD=
+```
 
-### Premium Partners
+Sesuaikan `DB_USERNAME` dan `DB_PASSWORD` dengan konfigurasi MySQL di komputer masing-masing. Kemudian jalankan:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```powershell
+php artisan optimize:clear
+php artisan migrate
+php artisan storage:link
+php artisan serve
+```
 
-## Contributing
+Buka `http://127.0.0.1:8000`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+> Jika memakai database lama yang sudah memiliki tabel dan data, jangan menjalankan `migrate:fresh`. Gunakan `php artisan migrate` agar hanya migration yang belum dijalankan yang diproses.
 
-## Code of Conduct
+## Akun awal (opsional)
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Seeder akun tersedia di `database/seeders/UserSeeder.php`. Jika database masih kosong dan ingin membuat akun contoh, jalankan:
 
-## Security Vulnerabilities
+```powershell
+php artisan db:seed --class=UserSeeder
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Akun contoh yang dibuat:
 
-## License
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@example.com` | `password123` |
+| Karyawan | `testuser@example.com` | `password123` |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Ganti password akun contoh setelah login. Seeder memakai email yang sama untuk memperbarui akun contoh ketika dijalankan ulang.
+
+## Pemeriksaan aplikasi
+
+```powershell
+php artisan about
+php artisan route:list
+php artisan migrate:status
+```
+
+`php artisan db:show` bukan pemeriksaan wajib. Pada beberapa instalasi MySQL/MariaDB, akses ke tabel `performance_schema` bisa tidak tersedia meskipun koneksi database aplikasi berfungsi.
+
+## Struktur penting
+
+- `app/Http/Controllers/Api/` — controller REST API.
+- `app/Http/Requests/` — validasi request.
+- `app/Services/FinancialSummaryService.php` — filter dan ringkasan keuangan.
+- `database/migrations/` — struktur tabel.
+- `public/js/webapp.js` — frontend dan integrasi API.
+- `public/css/webapp.css` — tampilan aplikasi.
+- `resources/views/` — Blade layout dan halaman.
+- `storage/app/private/proofs/` — berkas bukti transaksi privat.
+
+## Catatan keamanan
+
+- Jangan membagikan file `.env`, token API, password database, atau bukti transaksi.
+- Bukti foto disimpan pada disk privat dan diakses melalui endpoint API yang memeriksa hak akses.
+- Jangan gunakan akun contoh dengan password bawaan untuk deployment publik.

@@ -30,10 +30,7 @@ class StoreTransactionRequest extends FormRequest
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'type' => ['required', Rule::in([Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE])],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999999.99'],
-<<<<<<< HEAD
             'cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
-=======
->>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'description' => ['required', 'string'],
             'transaction_date' => ['required', 'date', 'date_format:Y-m-d'],
         ];

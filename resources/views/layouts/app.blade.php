@@ -18,11 +18,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- Main CSS -->
-<<<<<<< HEAD
     <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=3">
-=======
-    <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=2">
->>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
 
     @stack('styles')
 </head>
@@ -47,11 +43,7 @@
 </script>
 
     <!-- Main JavaScript -->
-<<<<<<< HEAD
     <script src="{{ asset('js/webapp.js') }}?v=3"></script>
-=======
-    <script src="{{ asset('js/webapp.js') }}?v=2"></script>
->>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
 
     @stack('scripts')
 

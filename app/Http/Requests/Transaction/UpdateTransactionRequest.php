@@ -33,10 +33,7 @@ class UpdateTransactionRequest extends FormRequest
             'category_id' => ['sometimes', 'required', 'integer', 'exists:categories,id'],
             'type' => ['sometimes', 'required', Rule::in([Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE])],
             'amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:9999999999999.99'],
-<<<<<<< HEAD
             'cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
-=======
->>>>>>> 48345696cbaf71692aab120189ea998a622b5b50
             'description' => ['sometimes', 'required', 'string'],
             'transaction_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d'],
         ];

@@ -487,7 +487,6 @@ html[data-theme="dark"] #proof-preview{
 
 html[data-theme="dark"] .login-art{
   background:linear-gradient(145deg,#084b35,#102f25);
-<<<<<<< HEAD
 }
 /* =====================================================
    KASFLOW REFRESH — cleaner finance workspace + OCR panel
@@ -650,6 +649,3 @@ html[data-theme="dark"] .transaction-code{color:var(--text)}
   .transaction-detail-grid{grid-template-columns:1fr}
   .detail-full{grid-column:auto}
 }
-=======
-}
->>>>>>> 48345696cbaf71692aab120189ea998a622b5b50

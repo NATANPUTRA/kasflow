@@ -1,4 +1,4 @@
-{-- Ubah susunan dan tampilan halaman reports dari file ini. --}
+{{-- Ubah susunan dan tampilan halaman reports dari file ini. --}}
 <div class="blade-page blade-page-reports" data-blade-page="reports">
 <div class="welcome"><div><h1>Laporan keuangan</h1><p>Ringkasan transaksi berdasarkan periode.</p></div><button class="btn btn-light" id="export-report"><i class="bi bi-download"></i> Ekspor CSV</button></div>
 <div class="panel" style="margin-bottom:17px"><div class="filters"><div class="form-group"><label>Dari tanggal</label><input class="field" id="report-start" type="date"></div><div class="form-group"><label>Sampai tanggal</label><input class="field" id="report-end" type="date"></div><div class="form-group"><label>Jenis transaksi</label><select class="select" id="report-type"><option value="">Semua jenis</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option></select></div><button class="btn btn-primary" id="run-report">Tampilkan laporan</button><button class="btn btn-light" id="clear-report">Reset</button></div></div>
