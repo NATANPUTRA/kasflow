@@ -1,340 +1,342 @@
 (() => {
-  // PERBAIKAN: cegah script dimuat/dijalankan dua kali (dua IIFE = dua state,
-  // dua render dan dua timer yang saling menimpa isi halaman).
-  if (window.__kasflowAppLoaded) return;
-  window.__kasflowAppLoaded = true;
+    // PERBAIKAN: cegah script dimuat/dijalankan dua kali (dua IIFE = dua state,
+    // dua render dan dua timer yang saling menimpa isi halaman).
+    if (window.__kasflowAppLoaded) return;
+    window.__kasflowAppLoaded = true;
 
-  const API = (window.APP_CONFIG?.apiBase || '/api').replace(/\/$/, '');
-  const app = document.getElementById('app');
+    const API = (window.APP_CONFIG?.apiBase || "/api").replace(/\/$/, "");
+    const app = document.getElementById("app");
 
-  function readStoredUser() {
-    try {
-      return JSON.parse(localStorage.getItem('kasflow_user') || 'null');
-    } catch (error) {
-      localStorage.removeItem('kasflow_user');
-      return null;
+    function readStoredUser() {
+        try {
+            return JSON.parse(localStorage.getItem("kasflow_user") || "null");
+        } catch (error) {
+            localStorage.removeItem("kasflow_user");
+            return null;
+        }
     }
-  }
 
-  const state = {
-    token: localStorage.getItem('kasflow_token'),
-    user: readStoredUser(),
-    page: 'dashboard',
-    transactions: [],
-    categories: [],
-    users: [],
-    dashboard: null,
-    report: null,
-    pageNo: 1,
-    meta: null,
-    filters: {},
-    chart: null
-  };
-
-  // AUTO UPDATE
-  const AUTO_UPDATE_INTERVAL = 3000;
-  let autoUpdateTimer = null;
-  let autoUpdateBusy = false;
-  let lastUpdatePage = null;
-  let lastUpdateSignature = null;
-
-  // DARK MODE
-  const savedTheme = localStorage.getItem('kasflow_theme') || 'light';
-
-  function applyTheme(theme) {
-    const selectedTheme = theme === 'dark' ? 'dark' : 'light';
-
-    document.documentElement.setAttribute('data-theme', selectedTheme);
-    localStorage.setItem('kasflow_theme', selectedTheme);
-
-    const button = document.getElementById('theme-toggle');
-
-    if (button) {
-      button.innerHTML = selectedTheme === 'dark'
-        ? '<i class="bi bi-sun"></i>'
-        : '<i class="bi bi-moon-stars"></i>';
-
-      button.title = selectedTheme === 'dark'
-        ? 'Aktifkan mode terang'
-        : 'Aktifkan mode gelap';
-    }
-  }
-
-  function toggleTheme() {
-    const currentTheme =
-      document.documentElement.getAttribute('data-theme') || 'light';
-
-    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-  }
-
-  applyTheme(savedTheme);
-
-  const money = n => new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0
-  }).format(Number(n || 0));
-
-  const formatAmount = value => {
-    // API mengirim nominal decimal seperti 150000.00; buang .00 agar
-    // tidak terbaca sebagai 15.000.000 saat form edit dibuka.
-    const normalized = String(value ?? '').trim().replace(/[.,]00$/, '');
-    const digits = normalized.replace(/\D/g, '');
-    return digits ? Number(digits).toLocaleString('id-ID') : '';
-  };
-
-  const dateFmt = d => d
-    ? new Date(`${d}T00:00:00`).toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      })
-    : '-';
-
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
-
-  const isAdmin = () => state.user?.role === 'admin';
-
-  const initials = s => (s || 'U')
-    .split(' ')
-    .map(x => x[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-
-  const toast = (message, error = false) => {
-    const el = document.createElement('div');
-    el.className = 'toast' + (error ? ' error' : '');
-    el.textContent = message;
-
-    document.getElementById('toast-root')?.append(el);
-
-    setTimeout(() => el.remove(), 3400);
-  };
-
-  async function api(path, options = {}) {
-    const headers = {
-      'Accept': 'application/json',
-      ...(options.headers || {})
+    const state = {
+        token: localStorage.getItem("kasflow_token"),
+        user: readStoredUser(),
+        page: "dashboard",
+        transactions: [],
+        categories: [],
+        users: [],
+        dashboard: null,
+        report: null,
+        pageNo: 1,
+        meta: null,
+        filters: {},
+        chart: null,
     };
 
-    if (state.token) {
-      headers.Authorization = `Bearer ${state.token}`;
+    // AUTO UPDATE
+    const AUTO_UPDATE_INTERVAL = 3000;
+    let autoUpdateTimer = null;
+    let autoUpdateBusy = false;
+    let lastUpdatePage = null;
+    let lastUpdateSignature = null;
+
+    // DARK MODE
+    const savedTheme = localStorage.getItem("kasflow_theme") || "light";
+
+    function applyTheme(theme) {
+        const selectedTheme = theme === "dark" ? "dark" : "light";
+
+        document.documentElement.setAttribute("data-theme", selectedTheme);
+        localStorage.setItem("kasflow_theme", selectedTheme);
+
+        const button = document.getElementById("theme-toggle");
+
+        if (button) {
+            button.innerHTML =
+                selectedTheme === "dark"
+                    ? '<i class="bi bi-sun"></i>'
+                    : '<i class="bi bi-moon-stars"></i>';
+
+            button.title =
+                selectedTheme === "dark"
+                    ? "Aktifkan mode terang"
+                    : "Aktifkan mode gelap";
+        }
     }
 
-    if (!(options.body instanceof FormData) && options.body) {
-      headers['Content-Type'] = 'application/json';
+    function toggleTheme() {
+        const currentTheme =
+            document.documentElement.getAttribute("data-theme") || "light";
+
+        applyTheme(currentTheme === "dark" ? "light" : "dark");
     }
 
-    const res = await fetch(`${API}${path}`, {
-      cache: 'no-store',
-      ...options,
-      headers
+    applyTheme(savedTheme);
+
+    const money = (n) =>
+        new Intl.NumberFormat("id-ID", {
+            style: "currency",
+            currency: "IDR",
+            maximumFractionDigits: 0,
+        }).format(Number(n || 0));
+
+    const formatAmount = (value) => {
+        // API mengirim nominal decimal seperti 150000.00; buang .00 agar
+        // tidak terbaca sebagai 15.000.000 saat form edit dibuka.
+        const normalized = String(value ?? "")
+            .trim()
+            .replace(/[.,]00$/, "");
+        const digits = normalized.replace(/\D/g, "");
+        return digits ? Number(digits).toLocaleString("id-ID") : "";
+    };
+
+    const dateFmt = (d) =>
+        d
+            ? new Date(`${d}T00:00:00`).toLocaleDateString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+              })
+            : "-";
+
+    const esc = (s) =>
+        String(s ?? "").replace(
+            /[&<>"']/g,
+            (c) =>
+                ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;",
+                })[c],
+        );
+
+    const isAdmin = () => state.user?.role === "admin";
+
+    const initials = (s) =>
+        (s || "U")
+            .split(" ")
+            .map((x) => x[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase();
+
+    const toast = (message, error = false) => {
+        const el = document.createElement("div");
+        el.className = "toast" + (error ? " error" : "");
+        el.textContent = message;
+
+        document.getElementById("toast-root")?.append(el);
+
+        setTimeout(() => el.remove(), 3400);
+    };
+
+    async function api(path, options = {}) {
+        const headers = {
+            Accept: "application/json",
+            ...(options.headers || {}),
+        };
+
+        if (state.token) {
+            headers.Authorization = `Bearer ${state.token}`;
+        }
+
+        if (!(options.body instanceof FormData) && options.body) {
+            headers["Content-Type"] = "application/json";
+        }
+
+        const res = await fetch(`${API}${path}`, {
+            cache: "no-store",
+            ...options,
+            headers,
+        });
+
+        const ct = res.headers.get("content-type") || "";
+        const data = ct.includes("application/json")
+            ? await res.json()
+            : await res.blob();
+
+        if (!res.ok) {
+            if (res.status === 401 && state.token) {
+                logout(false);
+            }
+
+            throw new Error(data?.message || `Request gagal (${res.status})`);
+        }
+
+        return data;
+    }
+
+    const getData = (x) => x?.data ?? x;
+
+    // PERBAIKAN: hash URL selalu disamakan dengan halaman yang sedang aktif,
+    // supaya hash lama (misalnya #transactions) tidak membawa admin ke halaman
+    // Transaksi ketika halaman dimuat ulang atau setelah login ulang.
+    function syncHash() {
+        try {
+            history.replaceState(null, "", `#${state.page}`);
+        } catch (e) {}
+    }
+
+    // AUTO UPDATE FUNCTIONS
+    function isUserEditing() {
+        if (document.getElementById("modal-root")) {
+            return true;
+        }
+
+        const active = document.activeElement;
+
+        return Boolean(
+            active &&
+            active.matches &&
+            active.matches('input, textarea, select, [contenteditable="true"]'),
+        );
+    }
+
+    async function getCurrentPageSnapshot() {
+        let data = null;
+
+        if (state.page === "dashboard") {
+            const [dashboard, transactions] = await Promise.all([
+                api("/dashboard"),
+                api("/transactions?per_page=6"),
+            ]);
+
+            data = {
+                dashboard: getData(dashboard),
+                transactions: getData(transactions),
+            };
+        } else if (state.page === "transactions") {
+            const params = new URLSearchParams({
+                per_page: state.filters.per_page || 15,
+                page: state.pageNo,
+                ...state.filters,
+            });
+
+            const response = await api(`/transactions?${params}`);
+
+            data = {
+                transactions: getData(response),
+                meta: response.meta || null,
+            };
+        } else if (state.page === "categories") {
+            if (!isAdmin()) return null;
+
+            data = getData(await api("/categories"));
+        } else if (state.page === "users") {
+            if (!isAdmin()) return null;
+
+            data = getData(await api("/users"));
+        } else if (state.page === "reports") {
+            if (!isAdmin()) return null;
+
+            const params = new URLSearchParams();
+
+            if (state.filters.start_date) {
+                params.set("start_date", state.filters.start_date);
+            }
+
+            if (state.filters.end_date) {
+                params.set("end_date", state.filters.end_date);
+            }
+
+            if (state.filters.type) {
+                params.set("type", state.filters.type);
+            }
+
+            data = getData(await api(`/reports?${params}`));
+        }
+
+        return JSON.stringify({
+            page: state.page,
+            pageNo: state.pageNo,
+            filters: state.filters,
+            data,
+        });
+    }
+
+    // Auto-update HANYA membandingkan data dan merender ulang isi halaman aktif
+    // lewat renderPage(). Fungsi ini tidak pernah mengubah state.page, tidak
+    // memanggil go(), tidak mengubah hash, tidak memanggil renderShell(), dan
+    // tidak memakai location.reload().
+    async function checkForUpdates() {
+        if (autoUpdateBusy) return;
+        if (!state.token || !state.user) return;
+        if (document.hidden) return;
+        if (isUserEditing()) return;
+
+        autoUpdateBusy = true;
+
+        try {
+            const currentPage = state.page;
+            const currentPageNo = state.pageNo;
+
+            const signature = await getCurrentPageSnapshot();
+
+            // Batalkan jika kondisi berubah selama request berjalan.
+            if (!state.token || !state.user) return;
+            if (currentPage !== state.page) return;
+            if (currentPageNo !== state.pageNo) return;
+            if (isUserEditing()) return;
+            if (signature === null) return;
+
+            // Simpan data awal sebagai pembanding.
+            if (lastUpdatePage !== currentPage) {
+                lastUpdatePage = currentPage;
+                lastUpdateSignature = signature;
+                return;
+            }
+
+            // Tidak ada perubahan data.
+            if (signature === lastUpdateSignature) {
+                return;
+            }
+
+            // Ada perubahan data: perbarui isi halaman yang sedang dibuka saja.
+            lastUpdateSignature = signature;
+
+            const root = document.getElementById("page-content");
+
+            if (root && state.page === currentPage) {
+                await renderPage();
+            }
+        } catch (error) {
+            console.warn("KasFlow auto-update:", error.message);
+        } finally {
+            autoUpdateBusy = false;
+        }
+    }
+
+    function startAutoUpdate() {
+        stopAutoUpdate();
+
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
+
+        autoUpdateTimer = setInterval(() => {
+            checkForUpdates();
+        }, AUTO_UPDATE_INTERVAL);
+    }
+
+    function stopAutoUpdate() {
+        if (autoUpdateTimer) {
+            clearInterval(autoUpdateTimer);
+            autoUpdateTimer = null;
+        }
+
+        autoUpdateBusy = false;
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
+    }
+
+    // Saat tab browser kembali aktif, langsung cek data lagi.
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && autoUpdateTimer) {
+            checkForUpdates();
+        }
     });
 
-    const ct = res.headers.get('content-type') || '';
-    const data = ct.includes('application/json')
-      ? await res.json()
-      : await res.blob();
-
-    if (!res.ok) {
-      if (res.status === 401 && state.token) {
-        logout(false);
-      }
-
-      throw new Error(data?.message || `Request gagal (${res.status})`);
-    }
-
-    return data;
-  }
-
-  const getData = x => x?.data ?? x;
-
-  // PERBAIKAN: hash URL selalu disamakan dengan halaman yang sedang aktif,
-  // supaya hash lama (misalnya #transactions) tidak membawa admin ke halaman
-  // Transaksi ketika halaman dimuat ulang atau setelah login ulang.
-  function syncHash() {
-    try {
-      history.replaceState(null, '', `#${state.page}`);
-    } catch (e) {}
-  }
-
-  // AUTO UPDATE FUNCTIONS
-  function isUserEditing() {
-    if (document.getElementById('modal-root')) {
-      return true;
-    }
-
-    const active = document.activeElement;
-
-    return Boolean(
-      active &&
-      active.matches &&
-      active.matches(
-        'input, textarea, select, [contenteditable="true"]'
-      )
-    );
-  }
-
-  async function getCurrentPageSnapshot() {
-    let data = null;
-
-    if (state.page === 'dashboard') {
-      const [dashboard, transactions] = await Promise.all([
-        api('/dashboard'),
-        api('/transactions?per_page=6')
-      ]);
-
-      data = {
-        dashboard: getData(dashboard),
-        transactions: getData(transactions)
-      };
-    }
-
-    else if (state.page === 'transactions') {
-      const params = new URLSearchParams({
-        per_page: state.filters.per_page || 15,
-        page: state.pageNo,
-        ...state.filters
-      });
-
-      const response = await api(`/transactions?${params}`);
-
-      data = {
-        transactions: getData(response),
-        meta: response.meta || null
-      };
-    }
-
-    else if (state.page === 'categories') {
-      if (!isAdmin()) return null;
-
-      data = getData(await api('/categories'));
-    }
-
-    else if (state.page === 'users') {
-      if (!isAdmin()) return null;
-
-      data = getData(await api('/users'));
-    }
-
-    else if (state.page === 'reports') {
-      if (!isAdmin()) return null;
-
-      const params = new URLSearchParams();
-
-      if (state.filters.start_date) {
-        params.set('start_date', state.filters.start_date);
-      }
-
-      if (state.filters.end_date) {
-        params.set('end_date', state.filters.end_date);
-      }
-
-      if (state.filters.type) {
-        params.set('type', state.filters.type);
-      }
-
-      data = getData(await api(`/reports?${params}`));
-    }
-
-    return JSON.stringify({
-      page: state.page,
-      pageNo: state.pageNo,
-      filters: state.filters,
-      data
-    });
-  }
-
-  // Auto-update HANYA membandingkan data dan merender ulang isi halaman aktif
-  // lewat renderPage(). Fungsi ini tidak pernah mengubah state.page, tidak
-  // memanggil go(), tidak mengubah hash, tidak memanggil renderShell(), dan
-  // tidak memakai location.reload().
-  async function checkForUpdates() {
-    if (autoUpdateBusy) return;
-    if (!state.token || !state.user) return;
-    if (document.hidden) return;
-    if (isUserEditing()) return;
-
-    autoUpdateBusy = true;
-
-    try {
-      const currentPage = state.page;
-      const currentPageNo = state.pageNo;
-
-      const signature = await getCurrentPageSnapshot();
-
-      // Batalkan jika kondisi berubah selama request berjalan.
-      if (!state.token || !state.user) return;
-      if (currentPage !== state.page) return;
-      if (currentPageNo !== state.pageNo) return;
-      if (isUserEditing()) return;
-      if (signature === null) return;
-
-      // Simpan data awal sebagai pembanding.
-      if (lastUpdatePage !== currentPage) {
-        lastUpdatePage = currentPage;
-        lastUpdateSignature = signature;
-        return;
-      }
-
-      // Tidak ada perubahan data.
-      if (signature === lastUpdateSignature) {
-        return;
-      }
-
-      // Ada perubahan data: perbarui isi halaman yang sedang dibuka saja.
-      lastUpdateSignature = signature;
-
-      const root = document.getElementById('page-content');
-
-      if (root && state.page === currentPage) {
-        await renderPage();
-      }
-    } catch (error) {
-      console.warn('KasFlow auto-update:', error.message);
-    } finally {
-      autoUpdateBusy = false;
-    }
-  }
-
-  function startAutoUpdate() {
-    stopAutoUpdate();
-
-    lastUpdatePage = null;
-    lastUpdateSignature = null;
-
-    autoUpdateTimer = setInterval(() => {
-      checkForUpdates();
-    }, AUTO_UPDATE_INTERVAL);
-  }
-
-  function stopAutoUpdate() {
-    if (autoUpdateTimer) {
-      clearInterval(autoUpdateTimer);
-      autoUpdateTimer = null;
-    }
-
-    autoUpdateBusy = false;
-    lastUpdatePage = null;
-    lastUpdateSignature = null;
-  }
-
-  // Saat tab browser kembali aktif, langsung cek data lagi.
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && autoUpdateTimer) {
-      checkForUpdates();
-    }
-  });
-
-  function loginView() {
-    app.innerHTML = `<div class="login-screen">
+    function loginView() {
+        app.innerHTML = `<div class="login-screen">
       <section class="login-art">
         <div class="brand">
           <div class="brand-mark"><i class="bi bi-wallet2"></i></div>
@@ -382,69 +384,75 @@
       </section>
     </div>`;
 
-    document.getElementById('login-form').addEventListener('submit', async e => {
-      e.preventDefault();
+        document
+            .getElementById("login-form")
+            .addEventListener("submit", async (e) => {
+                e.preventDefault();
 
-      const btn = e.currentTarget.querySelector('button');
-      btn.disabled = true;
-      btn.textContent = 'Memproses...';
+                const btn = e.currentTarget.querySelector("button");
+                btn.disabled = true;
+                btn.textContent = "Memproses...";
 
-      try {
-        const fd = new FormData(e.currentTarget);
+                try {
+                    const fd = new FormData(e.currentTarget);
 
-        const res = await api('/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            email: fd.get('email'),
-            password: fd.get('password'),
-            device_name: 'KasFlow Web'
-          })
-        });
+                    const res = await api("/login", {
+                        method: "POST",
+                        body: JSON.stringify({
+                            email: fd.get("email"),
+                            password: fd.get("password"),
+                            device_name: "KasFlow Web",
+                        }),
+                    });
 
-        const d = getData(res);
+                    const d = getData(res);
 
-        state.token = d.token;
-        state.user = d.user;
-        state.page = 'dashboard';
-        state.pageNo = 1;
-        state.filters = {};
+                    state.token = d.token;
+                    state.user = d.user;
+                    state.page = "dashboard";
+                    state.pageNo = 1;
+                    state.filters = {};
 
-        localStorage.setItem('kasflow_token', state.token);
-        localStorage.setItem('kasflow_user', JSON.stringify(state.user));
+                    localStorage.setItem("kasflow_token", state.token);
+                    localStorage.setItem(
+                        "kasflow_user",
+                        JSON.stringify(state.user),
+                    );
 
-        await renderShell();
-        startAutoUpdate();
+                    await renderShell();
+                    startAutoUpdate();
 
-        toast('Login berhasil. Selamat datang!');
-      } catch (err) {
-        toast(err.message, true);
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Masuk ke sistem';
-      }
-    });
-  }
-
-  function navItems() {
-    const base = [
-      ['dashboard', 'grid-1x2', 'Dashboard'],
-      ['transactions', 'arrow-left-right', 'Transaksi']
-    ];
-
-    if (isAdmin()) {
-      base.push(
-        ['categories', 'tags', 'Kategori'],
-        ['users', 'people', 'Pengguna'],
-        ['reports', 'bar-chart-line', 'Laporan']
-      );
+                    toast("Login berhasil. Selamat datang!");
+                } catch (err) {
+                    toast(err.message, true);
+                    btn.disabled = false;
+                    btn.innerHTML =
+                        '<i class="bi bi-box-arrow-in-right"></i> Masuk ke sistem';
+                }
+            });
     }
 
-    return base;
-  }
+    function navItems() {
+        const base = [
+            ["dashboard", "grid-1x2", "Dashboard"],
+            ["transactions", "arrow-left-right", "Transaksi"],
+        ];
 
-  function shell() {
-    const name = esc(state.user?.name || 'Pengguna');
+        if (isAdmin()) {
+            base.push(
+                ["categories", "tags", "Kategori"],
+                ["users", "people", "Pengguna"],
+                ["reports", "bar-chart-line", "Laporan"],
+            );
+        }
 
-    return `<div class="app-shell">
+        return base;
+    }
+
+    function shell() {
+        const name = esc(state.user?.name || "Pengguna");
+
+        return `<div class="app-shell">
       <aside class="sidebar" id="sidebar">
         <div class="brand">
           <div class="brand-mark"><i class="bi bi-wallet2"></i></div>
@@ -454,13 +462,17 @@
         <div class="nav-label">MENU UTAMA</div>
 
         <nav class="nav-list">
-          ${navItems().map(([id, icon, label]) => `
+          ${navItems()
+              .map(
+                  ([id, icon, label]) => `
             <a href="#${id}"
-              class="nav-link ${state.page === id ? 'active' : ''}"
+              class="nav-link ${state.page === id ? "active" : ""}"
               data-page="${id}">
               <i class="bi bi-${icon}"></i>${label}
             </a>
-          `).join('')}
+          `,
+              )
+              .join("")}
         </nav>
 
         <div class="sidebar-bottom">
@@ -469,7 +481,7 @@
 
             <div style="min-width:0;flex:1">
               <strong>${name}</strong>
-              <small>${isAdmin() ? 'Admin' : 'User'}</small>
+              <small>${isAdmin() ? "Admin" : "User"}</small>
             </div>
 
             <button class="icon-btn" id="logout-btn" title="Keluar">
@@ -496,11 +508,11 @@
 
           <div class="top-actions">
             <span class="hide-mobile" style="font-size:11px;color:var(--muted)">
-              ${new Date().toLocaleDateString('id-ID', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric'
+              ${new Date().toLocaleDateString("id-ID", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
               })}
             </span>
 
@@ -513,7 +525,7 @@
               <div class="avatar">${initials(name)}</div>
               <div>
                 <strong>${name}</strong>
-                <small>${isAdmin() ? 'Admin' : 'User'}</small>
+                <small>${isAdmin() ? "Admin" : "User"}</small>
               </div>
             </div>
           </div>
@@ -527,90 +539,96 @@
         </section>
       </main>
     </div>`;
-  }
-
-  function pageTitle() {
-    return ({
-      dashboard: 'Dashboard',
-      transactions: 'Transaksi',
-      categories: 'Kategori',
-      users: 'Pengguna',
-      reports: 'Laporan'
-    })[state.page] || 'Dashboard';
-  }
-
-  // renderShell hanya dipakai untuk navigasi manual, login, dan setelah
-  // pengguna menyimpan/menghapus data. Auto-update tidak memanggilnya.
-  async function renderShell() {
-    app.innerHTML = shell();
-    syncHash();
-    bindShell();
-    await renderPage();
-  }
-
-  function bindShell() {
-    document.querySelectorAll('[data-page]').forEach(a => {
-      a.addEventListener('click', e => {
-        e.preventDefault();
-        go(a.dataset.page);
-      });
-    });
-
-    document.getElementById('logout-btn')?.addEventListener('click', () => logout());
-
-    document.getElementById('theme-toggle')?.addEventListener('click', toggleTheme);
-    applyTheme(localStorage.getItem('kasflow_theme') || 'light');
-
-    document.getElementById('menu-btn')?.addEventListener('click', () => {
-      document.getElementById('sidebar').classList.add('open');
-      document.getElementById('overlay').classList.add('show');
-    });
-
-    document.getElementById('overlay')?.addEventListener('click', () => {
-      document.getElementById('sidebar').classList.remove('open');
-      document.getElementById('overlay').classList.remove('show');
-    });
-  }
-
-  // go() hanya dipanggil oleh aksi pengguna (klik menu / tombol akses cepat).
-  async function go(page) {
-    if (!navItems().some(x => x[0] === page)) {
-      page = 'dashboard';
     }
 
-    state.page = page;
-    state.pageNo = 1;
+    function pageTitle() {
+        return (
+            {
+                dashboard: "Dashboard",
+                transactions: "Transaksi",
+                categories: "Kategori",
+                users: "Pengguna",
+                reports: "Laporan",
+            }[state.page] || "Dashboard"
+        );
+    }
 
-    lastUpdatePage = null;
-    lastUpdateSignature = null;
+    // renderShell hanya dipakai untuk navigasi manual, login, dan setelah
+    // pengguna menyimpan/menghapus data. Auto-update tidak memanggilnya.
+    async function renderShell() {
+        app.innerHTML = shell();
+        syncHash();
+        bindShell();
+        await renderPage();
+    }
 
-    history.replaceState(null, '', `#${page}`);
+    function bindShell() {
+        document.querySelectorAll("[data-page]").forEach((a) => {
+            a.addEventListener("click", (e) => {
+                e.preventDefault();
+                go(a.dataset.page);
+            });
+        });
 
-    await renderShell();
-  }
+        document
+            .getElementById("logout-btn")
+            ?.addEventListener("click", () => logout());
 
-  // renderPage hanya MEMBACA state.page; tidak pernah mengubahnya.
-  async function renderPage() {
-    const root = document.getElementById('page-content');
+        document
+            .getElementById("theme-toggle")
+            ?.addEventListener("click", toggleTheme);
+        applyTheme(localStorage.getItem("kasflow_theme") || "light");
 
-    if (!root) return;
+        document.getElementById("menu-btn")?.addEventListener("click", () => {
+            document.getElementById("sidebar").classList.add("open");
+            document.getElementById("overlay").classList.add("show");
+        });
 
-    try {
-      if (state.page === 'dashboard') {
-        await dashboardPage(root);
-      } else if (state.page === 'transactions') {
-        await transactionsPage(root);
-      } else if (state.page === 'categories') {
-        await categoriesPage(root);
-      } else if (state.page === 'users') {
-        await usersPage(root);
-      } else if (state.page === 'reports') {
-        await reportsPage(root);
-      }
-    } catch (e) {
-      if (root !== document.getElementById('page-content')) return;
+        document.getElementById("overlay")?.addEventListener("click", () => {
+            document.getElementById("sidebar").classList.remove("open");
+            document.getElementById("overlay").classList.remove("show");
+        });
+    }
 
-      root.innerHTML = `
+    // go() hanya dipanggil oleh aksi pengguna (klik menu / tombol akses cepat).
+    async function go(page) {
+        if (!navItems().some((x) => x[0] === page)) {
+            page = "dashboard";
+        }
+
+        state.page = page;
+        state.pageNo = 1;
+
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
+
+        history.replaceState(null, "", `#${page}`);
+
+        await renderShell();
+    }
+
+    // renderPage hanya MEMBACA state.page; tidak pernah mengubahnya.
+    async function renderPage() {
+        const root = document.getElementById("page-content");
+
+        if (!root) return;
+
+        try {
+            if (state.page === "dashboard") {
+                await dashboardPage(root);
+            } else if (state.page === "transactions") {
+                await transactionsPage(root);
+            } else if (state.page === "categories") {
+                await categoriesPage(root);
+            } else if (state.page === "users") {
+                await usersPage(root);
+            } else if (state.page === "reports") {
+                await reportsPage(root);
+            }
+        } catch (e) {
+            if (root !== document.getElementById("page-content")) return;
+
+            root.innerHTML = `
         <div class="panel empty-state">
           <i class="bi bi-exclamation-circle"></i>
           <strong>Data belum dapat dimuat</strong>
@@ -618,38 +636,41 @@
           <button class="btn btn-light" id="retry-page">Coba lagi</button>
         </div>`;
 
-      document.getElementById('retry-page')?.addEventListener('click', () => {
-        renderPage();
-      });
+            document
+                .getElementById("retry-page")
+                ?.addEventListener("click", () => {
+                    renderPage();
+                });
+        }
     }
-  }
 
-  async function loadDashboard() {
-    const [dash, tx] = await Promise.all([
-      api('/dashboard'),
-      api('/transactions?per_page=6')
-    ]);
+    async function loadDashboard() {
+        const [dash, tx] = await Promise.all([
+            api("/dashboard"),
+            api("/transactions?per_page=6"),
+        ]);
 
-    state.dashboard = getData(dash);
-    state.transactions = getData(tx) || [];
-  }
+        state.dashboard = getData(dash);
+        state.transactions = getData(tx) || [];
+    }
 
-  function dashboardPage(root) {
-    const pageAtStart = state.page;
+    function dashboardPage(root) {
+        const pageAtStart = state.page;
 
-    return loadDashboard().then(() => {
-      if (
-        state.page !== pageAtStart ||
-        root !== document.getElementById('page-content')
-      ) return;
+        return loadDashboard().then(() => {
+            if (
+                state.page !== pageAtStart ||
+                root !== document.getElementById("page-content")
+            )
+                return;
 
-      const d = state.dashboard || {};
+            const d = state.dashboard || {};
 
-      root.innerHTML = `
+            root.innerHTML = `
         <div class="welcome">
           <div>
-            <h1>Halo, ${esc(state.user?.name?.split(' ')[0] || 'Pengguna')}! 👋</h1>
-            <p>Berikut ringkasan keuangan ${isAdmin() ? 'perusahaan' : 'akun'} saat ini.</p>
+            <h1>Halo, ${esc(state.user?.name?.split(" ")[0] || "Pengguna")}! 👋</h1>
+            <p>Berikut ringkasan keuangan ${isAdmin() ? "perusahaan" : "akun"} saat ini.</p>
           </div>
           <button class="btn btn-primary" id="quick-add">
             <i class="bi bi-plus-lg"></i> Catat transaksi
@@ -690,7 +711,7 @@
               <span class="stat-icon gold"><i class="bi bi-receipt"></i></span>
             </div>
             <div class="stat-value">
-              ${Number(d.total_transactions || 0).toLocaleString('id-ID')}
+              ${Number(d.total_transactions || 0).toLocaleString("id-ID")}
             </div>
             <div class="stat-foot">Total transaksi tercatat</div>
           </div>
@@ -743,10 +764,10 @@
               </button>
 
               <button class="quick-action"
-                data-goto="${isAdmin() ? 'reports' : 'transactions'}">
+                data-goto="${isAdmin() ? "reports" : "transactions"}">
                 <i class="bi bi-file-earmark-bar-graph"></i>
-                <strong>${isAdmin() ? 'Lihat laporan' : 'Aktivitas saya'}</strong>
-                <small>${isAdmin() ? 'Ringkasan keuangan' : 'Riwayat aktivitas'}</small>
+                <strong>${isAdmin() ? "Lihat laporan" : "Aktivitas saya"}</strong>
+                <small>${isAdmin() ? "Ringkasan keuangan" : "Riwayat aktivitas"}</small>
               </button>
             </div>
           </div>
@@ -767,114 +788,134 @@
           ${transactionTable(state.transactions, false)}
         </div>`;
 
-      document.getElementById('quick-add').onclick = () => openTransactionModal();
+            document.getElementById("quick-add").onclick = () =>
+                openTransactionModal();
 
-      document.getElementById('see-all').onclick = () => go('transactions');
+            document.getElementById("see-all").onclick = () =>
+                go("transactions");
 
-      root.querySelectorAll('[data-quick]').forEach(b => {
-        b.onclick = () => openTransactionModal(b.dataset.quick);
-      });
+            root.querySelectorAll("[data-quick]").forEach((b) => {
+                b.onclick = () => openTransactionModal(b.dataset.quick);
+            });
 
-      root.querySelectorAll('[data-goto]').forEach(b => {
-        b.onclick = () => go(b.dataset.goto);
-      });
+            root.querySelectorAll("[data-goto]").forEach((b) => {
+                b.onclick = () => go(b.dataset.goto);
+            });
 
-      bindTableActions(root);
-    });
-  }
+            bindTableActions(root);
+        });
+    }
 
-  function chartMarkup(items) {
-    if (!items?.length) {
-      return `
+    function chartMarkup(items) {
+        if (!items?.length) {
+            return `
         <div class="empty-state">
           <i class="bi bi-bar-chart"></i>
           <strong>Belum ada aktivitas</strong>
           <span>Grafik akan muncul setelah transaksi dicatat.</span>
         </div>`;
-    }
+        }
 
-    const months = [];
-    const now = new Date();
+        const months = [];
+        const now = new Date();
 
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
 
-      months.push({
-        key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-        label: d.toLocaleDateString('id-ID', { month: 'short' }),
-        income: 0,
-        expense: 0
-      });
-    }
+            months.push({
+                key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+                label: d.toLocaleDateString("id-ID", { month: "short" }),
+                income: 0,
+                expense: 0,
+            });
+        }
 
-    items.forEach(t => {
-      const m = months.find(x =>
-        x.key === String(t.transaction_date || '').slice(0, 7)
-      );
+        items.forEach((t) => {
+            const m = months.find(
+                (x) => x.key === String(t.transaction_date || "").slice(0, 7),
+            );
 
-      if (m) {
-        m[t.type === 'income' ? 'income' : 'expense'] += Number(t.amount || 0);
-      }
-    });
+            if (m) {
+                m[t.type === "income" ? "income" : "expense"] += Number(
+                    t.amount || 0,
+                );
+            }
+        });
 
-    const max = Math.max(
-      1,
-      ...months.flatMap(m => [m.income, m.expense])
-    );
+        const max = Math.max(
+            1,
+            ...months.flatMap((m) => [m.income, m.expense]),
+        );
 
-    return `
+        return `
       <div class="chart-bars">
-        ${months.map(m => `
+        ${months
+            .map(
+                (m) => `
           <div class="bar-group">
             <div class="bar-pair">
               <div class="bar income"
-                style="height:${Math.max(2, m.income / max * 100)}%"
+                style="height:${Math.max(2, (m.income / max) * 100)}%"
                 title="${money(m.income)}"></div>
 
               <div class="bar expense"
-                style="height:${Math.max(2, m.expense / max * 100)}%"
+                style="height:${Math.max(2, (m.expense / max) * 100)}%"
                 title="${money(m.expense)}"></div>
             </div>
 
             <span class="bar-label">${m.label}</span>
           </div>
-        `).join('')}
+        `,
+            )
+            .join("")}
       </div>`;
-  }
+    }
 
-  async function transactionsPage(root) {
-    const pageAtStart = state.page;
-    const [categoryResponse, userResponse] = await Promise.all([
-      api('/categories'),
-      isAdmin() ? api('/users').catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
-    ]);
-    state.categories = getData(categoryResponse) || [];
-    const users = getData(userResponse) || [];
+    async function transactionsPage(root) {
+        const pageAtStart = state.page;
+        const [categoryResponse, userResponse] = await Promise.all([
+            api("/categories"),
+            isAdmin()
+                ? api("/users").catch(() => ({ data: [] }))
+                : Promise.resolve({ data: [] }),
+        ]);
+        state.categories = getData(categoryResponse) || [];
+        const users = getData(userResponse) || [];
 
-    const params = new URLSearchParams({
-      per_page: state.filters.per_page || 15,
-      page: state.pageNo,
-      ...state.filters
-    });
-    const res = await api(`/transactions?${params}`);
+        const params = new URLSearchParams({
+            per_page: state.filters.per_page || 15,
+            page: state.pageNo,
+            ...state.filters,
+        });
+        const res = await api(`/transactions?${params}`);
 
-    if (state.page !== pageAtStart || root !== document.getElementById('page-content')) return;
+        if (
+            state.page !== pageAtStart ||
+            root !== document.getElementById("page-content")
+        )
+            return;
 
-    state.transactions = getData(res) || [];
-    state.meta = res.meta || null;
-    const summary = state.meta?.summary || {};
-    const categoryOptions = state.categories.map(c =>
-      `<option value="${c.id}" ${String(state.filters.category_id || '') === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`
-    ).join('');
-    const userOptions = users.map(u =>
-      `<option value="${u.id}" ${String(state.filters.user_id || '') === String(u.id) ? 'selected' : ''}>${esc(u.name)}</option>`
-    ).join('');
+        state.transactions = getData(res) || [];
+        state.meta = res.meta || null;
+        const summary = state.meta?.summary || {};
+        const categoryOptions = state.categories
+            .map(
+                (c) =>
+                    `<option value="${c.id}" ${String(state.filters.category_id || "") === String(c.id) ? "selected" : ""}>${esc(c.name)}</option>`,
+            )
+            .join("");
+        const userOptions = users
+            .map(
+                (u) =>
+                    `<option value="${u.id}" ${String(state.filters.user_id || "") === String(u.id) ? "selected" : ""}>${esc(u.name)}</option>`,
+            )
+            .join("");
 
-    root.innerHTML = `
+        root.innerHTML = `
       <div class="welcome">
         <div>
           <h1>Transaksi</h1>
-          <p>${isAdmin() ? 'Pantau dan kelola seluruh pencatatan keuangan.' : 'Catat dan pantau transaksi yang kamu buat.'}</p>
+          <p>${isAdmin() ? "Pantau dan kelola seluruh pencatatan keuangan." : "Catat dan pantau transaksi yang kamu buat."}</p>
         </div>
         <button class="btn btn-primary" id="add-transaction"><i class="bi bi-plus-lg"></i> Tambah transaksi</button>
       </div>
@@ -883,171 +924,207 @@
         <div class="stat-card"><div class="stat-top">Total pemasukan <span class="stat-icon green"><i class="bi bi-arrow-down-left"></i></span></div><div class="stat-value amount-income">${money(summary.total_income)}</div><div class="stat-foot">Sesuai filter yang dipilih</div></div>
         <div class="stat-card"><div class="stat-top">Total pengeluaran <span class="stat-icon red"><i class="bi bi-arrow-up-right"></i></span></div><div class="stat-value amount-expense">${money(summary.total_expense)}</div><div class="stat-foot">Sesuai filter yang dipilih</div></div>
         <div class="stat-card"><div class="stat-top">Selisih transaksi <span class="stat-icon blue"><i class="bi bi-wallet2"></i></span></div><div class="stat-value">${money(summary.balance)}</div><div class="stat-foot">Pemasukan dikurangi pengeluaran</div></div>
-        <div class="stat-card"><div class="stat-top">Jumlah transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(summary.transaction_count || 0).toLocaleString('id-ID')}</div><div class="stat-foot">Total data sesuai filter</div></div>
+        <div class="stat-card"><div class="stat-top">Jumlah transaksi <span class="stat-icon gold"><i class="bi bi-receipt"></i></span></div><div class="stat-value">${Number(summary.transaction_count || 0).toLocaleString("id-ID")}</div><div class="stat-foot">Total data sesuai filter</div></div>
       </div>
 
       <div class="panel table-panel">
         <div class="table-toolbar transaction-toolbar">
-          <div><div class="panel-title">Daftar transaksi</div><div class="panel-sub">${Number(state.meta?.total || 0).toLocaleString('id-ID')} transaksi ditemukan</div></div>
+          <div><div class="panel-title">Daftar transaksi</div><div class="panel-sub">${Number(state.meta?.total || 0).toLocaleString("id-ID")} transaksi ditemukan</div></div>
           <button class="btn btn-light btn-sm" id="export-transactions"><i class="bi bi-download"></i> Ekspor CSV</button>
         </div>
         <div class="transaction-filters">
-          <div class="transaction-search"><i class="bi bi-search"></i><input class="field" id="filter-search" placeholder="Cari ID, keterangan, kategori, atau pengguna..." value="${esc(state.filters.q || '')}"></div>
+          <div class="transaction-search"><i class="bi bi-search"></i><input class="field" id="filter-search" placeholder="Cari ID, keterangan, kategori, atau pengguna..." value="${esc(state.filters.q || "")}"></div>
           <div class="filters">
-            <input class="field" id="filter-start" type="date" aria-label="Dari tanggal" value="${esc(state.filters.start_date || '')}">
-            <input class="field" id="filter-end" type="date" aria-label="Sampai tanggal" value="${esc(state.filters.end_date || '')}">
-            <select class="select" id="filter-type"><option value="">Semua jenis</option><option value="income" ${state.filters.type === 'income' ? 'selected' : ''}>Pemasukan</option><option value="expense" ${state.filters.type === 'expense' ? 'selected' : ''}>Pengeluaran</option></select>
+            <input class="field" id="filter-start" type="date" aria-label="Dari tanggal" value="${esc(state.filters.start_date || "")}">
+            <input class="field" id="filter-end" type="date" aria-label="Sampai tanggal" value="${esc(state.filters.end_date || "")}">
+            <select class="select" id="filter-type"><option value="">Semua jenis</option><option value="income" ${state.filters.type === "income" ? "selected" : ""}>Pemasukan</option><option value="expense" ${state.filters.type === "expense" ? "selected" : ""}>Pengeluaran</option></select>
             <select class="select" id="filter-category"><option value="">Semua kategori</option>${categoryOptions}</select>
-            ${isAdmin() ? `<select class="select" id="filter-user"><option value="">Semua pengguna</option>${userOptions}</select>` : ''}
-            <select class="select" id="filter-sort"><option value="newest" ${(!state.filters.sort || state.filters.sort === 'newest') ? 'selected' : ''}>Terbaru</option><option value="oldest" ${state.filters.sort === 'oldest' ? 'selected' : ''}>Terlama</option><option value="amount_high" ${state.filters.sort === 'amount_high' ? 'selected' : ''}>Nominal terbesar</option><option value="amount_low" ${state.filters.sort === 'amount_low' ? 'selected' : ''}>Nominal terkecil</option></select>
-            <select class="select" id="filter-per-page"><option value="10" ${String(state.filters.per_page || 15) === '10' ? 'selected' : ''}>10 data</option><option value="15" ${String(state.filters.per_page || 15) === '15' ? 'selected' : ''}>15 data</option><option value="25" ${String(state.filters.per_page || 15) === '25' ? 'selected' : ''}>25 data</option><option value="50" ${String(state.filters.per_page || 15) === '50' ? 'selected' : ''}>50 data</option><option value="100" ${String(state.filters.per_page || 15) === '100' ? 'selected' : ''}>100 data</option></select>
+            ${isAdmin() ? `<select class="select" id="filter-user"><option value="">Semua pengguna</option>${userOptions}</select>` : ""}
+            <select class="select" id="filter-sort"><option value="newest" ${!state.filters.sort || state.filters.sort === "newest" ? "selected" : ""}>Terbaru</option><option value="oldest" ${state.filters.sort === "oldest" ? "selected" : ""}>Terlama</option><option value="amount_high" ${state.filters.sort === "amount_high" ? "selected" : ""}>Nominal terbesar</option><option value="amount_low" ${state.filters.sort === "amount_low" ? "selected" : ""}>Nominal terkecil</option></select>
+            <select class="select" id="filter-per-page"><option value="10" ${String(state.filters.per_page || 15) === "10" ? "selected" : ""}>10 data</option><option value="15" ${String(state.filters.per_page || 15) === "15" ? "selected" : ""}>15 data</option><option value="25" ${String(state.filters.per_page || 15) === "25" ? "selected" : ""}>25 data</option><option value="50" ${String(state.filters.per_page || 15) === "50" ? "selected" : ""}>50 data</option><option value="100" ${String(state.filters.per_page || 15) === "100" ? "selected" : ""}>100 data</option></select>
             <button class="btn btn-primary btn-sm" id="apply-filter"><i class="bi bi-funnel"></i> Terapkan</button><button class="btn btn-light btn-sm" id="reset-filter">Reset</button>
           </div>
         </div>
         ${transactionTable(state.transactions, true)}
         <div class="pagination transaction-pagination">
-          <span>Menampilkan ${state.transactions.length ? ((state.meta.current_page - 1) * state.meta.per_page + 1) : 0}–${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
-          <div><button id="prev-page" ${!state.meta || state.meta.current_page <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${state.meta?.current_page || 1} / ${state.meta?.last_page || 1}</span><button id="next-page" ${!state.meta || state.meta.current_page >= state.meta.last_page ? 'disabled' : ''}>Selanjutnya</button></div>
+          <span>Menampilkan ${state.transactions.length ? (state.meta.current_page - 1) * state.meta.per_page + 1 : 0}–${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
+          <div><button id="prev-page" ${!state.meta || state.meta.current_page <= 1 ? "disabled" : ""}>Sebelumnya</button><span>Halaman ${state.meta?.current_page || 1} / ${state.meta?.last_page || 1}</span><button id="next-page" ${!state.meta || state.meta.current_page >= state.meta.last_page ? "disabled" : ""}>Selanjutnya</button></div>
         </div>
       </div>`;
 
-    document.getElementById('add-transaction').onclick = () => openTransactionModal();
-    document.getElementById('apply-filter').onclick = () => {
-      state.filters = {
-        q: document.getElementById('filter-search').value.trim(),
-        start_date: document.getElementById('filter-start').value,
-        end_date: document.getElementById('filter-end').value,
-        type: document.getElementById('filter-type').value,
-        category_id: document.getElementById('filter-category').value,
-        user_id: document.getElementById('filter-user')?.value || '',
-        sort: document.getElementById('filter-sort').value,
-        per_page: document.getElementById('filter-per-page').value
-      };
-      Object.keys(state.filters).forEach(k => { if (!state.filters[k]) delete state.filters[k]; });
-      state.pageNo = 1; lastUpdatePage = null; lastUpdateSignature = null;
-      transactionsPage(root).catch(e => toast(e.message, true));
-    };
-    document.getElementById('reset-filter').onclick = () => {
-      state.filters = {}; state.pageNo = 1; lastUpdatePage = null; lastUpdateSignature = null;
-      transactionsPage(root).catch(e => toast(e.message, true));
-    };
-    document.getElementById('prev-page').onclick = () => {
-      if (state.pageNo > 1) { state.pageNo--; lastUpdatePage = null; lastUpdateSignature = null; transactionsPage(root).catch(e => toast(e.message, true)); }
-    };
-    document.getElementById('next-page').onclick = () => {
-      if (state.pageNo < (state.meta?.last_page || 1)) { state.pageNo++; lastUpdatePage = null; lastUpdateSignature = null; transactionsPage(root).catch(e => toast(e.message, true)); }
-    };
-    document.getElementById('export-transactions').onclick = () => exportFilteredTransactions();
-    document.getElementById('filter-search').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('apply-filter').click(); });
-    bindTableActions(root);
-  }
+        document.getElementById("add-transaction").onclick = () =>
+            openTransactionModal();
+        document.getElementById("apply-filter").onclick = () => {
+            state.filters = {
+                q: document.getElementById("filter-search").value.trim(),
+                start_date: document.getElementById("filter-start").value,
+                end_date: document.getElementById("filter-end").value,
+                type: document.getElementById("filter-type").value,
+                category_id: document.getElementById("filter-category").value,
+                user_id: document.getElementById("filter-user")?.value || "",
+                sort: document.getElementById("filter-sort").value,
+                per_page: document.getElementById("filter-per-page").value,
+            };
+            Object.keys(state.filters).forEach((k) => {
+                if (!state.filters[k]) delete state.filters[k];
+            });
+            state.pageNo = 1;
+            lastUpdatePage = null;
+            lastUpdateSignature = null;
+            transactionsPage(root).catch((e) => toast(e.message, true));
+        };
+        document.getElementById("reset-filter").onclick = () => {
+            state.filters = {};
+            state.pageNo = 1;
+            lastUpdatePage = null;
+            lastUpdateSignature = null;
+            transactionsPage(root).catch((e) => toast(e.message, true));
+        };
+        document.getElementById("prev-page").onclick = () => {
+            if (state.pageNo > 1) {
+                state.pageNo--;
+                lastUpdatePage = null;
+                lastUpdateSignature = null;
+                transactionsPage(root).catch((e) => toast(e.message, true));
+            }
+        };
+        document.getElementById("next-page").onclick = () => {
+            if (state.pageNo < (state.meta?.last_page || 1)) {
+                state.pageNo++;
+                lastUpdatePage = null;
+                lastUpdateSignature = null;
+                transactionsPage(root).catch((e) => toast(e.message, true));
+            }
+        };
+        document.getElementById("export-transactions").onclick = () =>
+            exportFilteredTransactions();
+        document
+            .getElementById("filter-search")
+            .addEventListener("keydown", (e) => {
+                if (e.key === "Enter")
+                    document.getElementById("apply-filter").click();
+            });
+        bindTableActions(root);
+    }
 
-  function transactionTable(items, actions) {
-    if (!items?.length) return `<div class="empty-state"><i class="bi bi-receipt"></i><strong>Belum ada transaksi</strong><span>Coba ubah filter atau tambahkan transaksi baru.</span></div>`;
-    return `<div class="table-wrap"><table class="transactions-table"><thead><tr><th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? '<th>Dibuat oleh</th>' : ''}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${items.map(t => `
+    function transactionTable(items, actions) {
+        if (!items?.length)
+            return `<div class="empty-state"><i class="bi bi-receipt"></i><strong>Belum ada transaksi</strong><span>Coba ubah filter atau tambahkan transaksi baru.</span></div>`;
+        return `<div class="table-wrap"><table class="transactions-table"><thead><tr><th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? "<th>Dibuat oleh</th>" : ""}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? "<th>Aksi</th>" : ""}</tr></thead><tbody>${items
+            .map(
+                (t) => `
       <tr>
-        <td><strong class="transaction-code">TRX-${String(t.id).padStart(5, '0')}</strong><small class="table-date">${dateFmt(t.transaction_date)}</small></td>
-        <td><span class="type-pill ${t.type}"><i class="bi bi-${t.type === 'income' ? 'arrow-down-left' : 'arrow-up-right'}"></i>${t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</span></td>
-        <td class="transaction-description"><strong>${esc(t.description || '-')}</strong></td>
-        ${isAdmin() ? `<td>${esc(t.user?.name || t.user_name || '-')}</td>` : ''}
-        <td>${esc(t.category?.name || t.category_name || '-')}</td>
-        <td class="${t.type === 'income' ? 'amount-income' : 'amount-expense'}"><strong>${t.type === 'income' ? '+' : '−'} ${money(t.amount)}</strong></td>
+        <td><strong class="transaction-code">TRX-${String(t.id).padStart(5, "0")}</strong><small class="table-date">${dateFmt(t.transaction_date)}</small></td>
+        <td><span class="type-pill ${t.type}"><i class="bi bi-${t.type === "income" ? "arrow-down-left" : "arrow-up-right"}"></i>${t.type === "income" ? "Pemasukan" : "Pengeluaran"}</span></td>
+        <td class="transaction-description"><strong>${esc(t.description || "-")}</strong></td>
+        ${isAdmin() ? `<td>${esc(t.user?.name || t.user_name || "-")}</td>` : ""}
+        <td>${esc(t.category?.name || t.category_name || "-")}</td>
+        <td class="${t.type === "income" ? "amount-income" : "amount-expense"}"><strong>${t.type === "income" ? "+" : "−"} ${money(t.amount)}</strong></td>
         <td>${t.cash_received !== null && t.cash_received !== undefined ? money(t.cash_received) : '<span class="muted-cell">-</span>'}</td>
         <td>${t.change_amount !== null && t.change_amount !== undefined ? `<strong class="amount-income">${money(t.change_amount)}</strong>` : '<span class="muted-cell">-</span>'}</td>
         <td>${Number(t.proofs_count || t.proofs?.length || 0) > 0 || t.has_proof ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat</button>` : '<span class="muted-cell">Belum ada</span>'}</td>
         <td><button class="btn btn-light btn-sm" data-view-tx="${t.id}" title="Lihat detail"><i class="bi bi-eye"></i></button></td>
-        ${actions && isAdmin() ? `<td><div class="table-actions"><button class="btn btn-light btn-sm" data-edit-tx="${t.id}" title="Edit"><i class="bi bi-pencil"></i></button><button class="btn btn-danger btn-sm" data-delete-tx="${t.id}" title="Hapus"><i class="bi bi-trash"></i></button></div></td>` : ''}
-      </tr>`).join('')}</tbody></table></div>`;
-  }
+        ${actions && isAdmin() ? `<td><div class="table-actions"><button class="btn btn-light btn-sm" data-edit-tx="${t.id}" title="Edit"><i class="bi bi-pencil"></i></button><button class="btn btn-danger btn-sm" data-delete-tx="${t.id}" title="Hapus"><i class="bi bi-trash"></i></button></div></td>` : ""}
+      </tr>`,
+            )
+            .join("")}</tbody></table></div>`;
+    }
 
-  async function viewTransaction(id) {
-    try {
-      const t = getData(await api(`/transactions/${id}`));
-      const proofCount = Number(t.proofs_count || t.proofs?.length || 0);
-      const body = `<div class="transaction-detail-grid">
-        <div class="detail-field"><small>ID Transaksi</small><strong>TRX-${String(t.id).padStart(5, '0')}</strong></div>
+    async function viewTransaction(id) {
+        try {
+            const t = getData(await api(`/transactions/${id}`));
+            const proofCount = Number(t.proofs_count || t.proofs?.length || 0);
+            const body = `<div class="transaction-detail-grid">
+        <div class="detail-field"><small>ID Transaksi</small><strong>TRX-${String(t.id).padStart(5, "0")}</strong></div>
         <div class="detail-field"><small>Tanggal</small><strong>${dateFmt(t.transaction_date)}</strong></div>
-        <div class="detail-field"><small>Penginput</small><strong>${esc(t.user?.name || '-')}</strong></div>
-        <div class="detail-field"><small>Jenis</small><strong>${t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</strong></div>
-        <div class="detail-field"><small>Kategori</small><strong>${esc(t.category?.name || '-')}</strong></div>
-        <div class="detail-field"><small>Nominal transaksi</small><strong class="${t.type === 'income' ? 'amount-income' : 'amount-expense'}">${money(t.amount)}</strong></div>
-        <div class="detail-field"><small>Uang dibayarkan / diterima</small><strong>${t.cash_received != null ? money(t.cash_received) : '-'}</strong></div>
-        <div class="detail-field"><small>Kembalian</small><strong class="amount-income">${t.change_amount != null ? money(t.change_amount) : '-'}</strong></div>
-        <div class="detail-field detail-full"><small>Keterangan</small><strong>${esc(t.description || '-')}</strong></div>
-        <div class="detail-field detail-full"><small>Bukti transaksi</small><strong>${proofCount ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat bukti (${proofCount})</button>` : 'Belum ada bukti'}</strong></div>
-        <div class="detail-field detail-full"><small>Terakhir diperbarui</small><strong>${t.updated_at ? new Date(t.updated_at).toLocaleString('id-ID') : '-'}</strong></div>
+        <div class="detail-field"><small>Penginput</small><strong>${esc(t.user?.name || "-")}</strong></div>
+        <div class="detail-field"><small>Jenis</small><strong>${t.type === "income" ? "Pemasukan" : "Pengeluaran"}</strong></div>
+        <div class="detail-field"><small>Kategori</small><strong>${esc(t.category?.name || "-")}</strong></div>
+        <div class="detail-field"><small>Nominal transaksi</small><strong class="${t.type === "income" ? "amount-income" : "amount-expense"}">${money(t.amount)}</strong></div>
+        <div class="detail-field"><small>Uang dibayarkan / diterima</small><strong>${t.cash_received != null ? money(t.cash_received) : "-"}</strong></div>
+        <div class="detail-field"><small>Kembalian</small><strong class="amount-income">${t.change_amount != null ? money(t.change_amount) : "-"}</strong></div>
+        <div class="detail-field detail-full"><small>Keterangan</small><strong>${esc(t.description || "-")}</strong></div>
+        <div class="detail-field detail-full"><small>Bukti transaksi</small><strong>${proofCount ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat bukti (${proofCount})</button>` : "Belum ada bukti"}</strong></div>
+        <div class="detail-field detail-full"><small>Terakhir diperbarui</small><strong>${t.updated_at ? new Date(t.updated_at).toLocaleString("id-ID") : "-"}</strong></div>
       </div>`;
-      const m = modal('Detail transaksi', body, 'Tutup');
-      m.querySelector('.modal-foot #modal-submit').onclick = () => m.remove();
-      m.querySelector('.modal-foot [data-close]').textContent = 'Tutup';
-      m.querySelector('.modal-foot [data-close]').style.display = 'none';
-      m.querySelector('[data-proof]')?.addEventListener('click', () => showProof(t.id));
-    } catch (e) { toast(e.message, true); }
-  }
+            const m = modal("Detail transaksi", body, "Tutup");
+            m.querySelector(".modal-foot #modal-submit").onclick = () =>
+                m.remove();
+            m.querySelector(".modal-foot [data-close]").textContent = "Tutup";
+            m.querySelector(".modal-foot [data-close]").style.display = "none";
+            m.querySelector("[data-proof]")?.addEventListener("click", () =>
+                showProof(t.id),
+            );
+        } catch (e) {
+            toast(e.message, true);
+        }
+    }
 
-  // Event delegation: listener tetap aktif meskipun tabel diganti
-  // oleh auto-refresh atau halaman dirender ulang.
-  function bindTableActions(root) {
-    if (!root || root.dataset.tableActionsBound === 'true') return;
+    // Event delegation: listener tetap aktif meskipun tabel diganti
+    // oleh auto-refresh atau halaman dirender ulang.
+    function bindTableActions(root) {
+        if (!root || root.dataset.tableActionsBound === "true") return;
 
-    root.dataset.tableActionsBound = 'true';
+        root.dataset.tableActionsBound = "true";
 
-    root.addEventListener('click', event => {
-      const target = event.target instanceof Element
-        ? event.target
-        : event.target.parentElement;
+        root.addEventListener("click", (event) => {
+            const target =
+                event.target instanceof Element
+                    ? event.target
+                    : event.target.parentElement;
 
-      if (!target) return;
+            if (!target) return;
 
-      const proofButton = target.closest('[data-proof]');
+            const proofButton = target.closest("[data-proof]");
 
-      if (proofButton && root.contains(proofButton)) {
-        event.preventDefault();
-        showProof(proofButton.dataset.proof);
-        return;
-      }
+            if (proofButton && root.contains(proofButton)) {
+                event.preventDefault();
+                showProof(proofButton.dataset.proof);
+                return;
+            }
 
-      const viewButton = target.closest('[data-view-tx]');
+            const viewButton = target.closest("[data-view-tx]");
 
-      if (viewButton && root.contains(viewButton)) {
-        event.preventDefault();
-        viewTransaction(viewButton.dataset.viewTx);
-        return;
-      }
+            if (viewButton && root.contains(viewButton)) {
+                event.preventDefault();
+                viewTransaction(viewButton.dataset.viewTx);
+                return;
+            }
 
-      const editButton = target.closest('[data-edit-tx]');
+            const editButton = target.closest("[data-edit-tx]");
 
-      if (editButton && root.contains(editButton)) {
-        event.preventDefault();
-        editTransaction(editButton.dataset.editTx);
-        return;
-      }
+            if (editButton && root.contains(editButton)) {
+                event.preventDefault();
+                editTransaction(editButton.dataset.editTx);
+                return;
+            }
 
-      const deleteButton = target.closest('[data-delete-tx]');
+            const deleteButton = target.closest("[data-delete-tx]");
 
-      if (deleteButton && root.contains(deleteButton)) {
-        event.preventDefault();
-        deleteTransaction(deleteButton.dataset.deleteTx);
-      }
-    });
-  }
+            if (deleteButton && root.contains(deleteButton)) {
+                event.preventDefault();
+                deleteTransaction(deleteButton.dataset.deleteTx);
+            }
+        });
+    }
 
-  async function getCategories() {
-    const r = await api('/categories');
-    state.categories = getData(r) || [];
-    return state.categories;
-  }
+    async function getCategories() {
+        const r = await api("/categories");
+        state.categories = getData(r) || [];
+        return state.categories;
+    }
 
-  async function categoriesPage(root) {
-    const pageAtStart = state.page;
-    const cats = await getCategories();
+    async function categoriesPage(root) {
+        const pageAtStart = state.page;
+        const cats = await getCategories();
 
-    if (
-      state.page !== pageAtStart ||
-      root !== document.getElementById('page-content')
-    ) return;
+        if (
+            state.page !== pageAtStart ||
+            root !== document.getElementById("page-content")
+        )
+            return;
 
-    root.innerHTML = `
+        root.innerHTML = `
       <div class="welcome">
         <div>
           <h1>Kategori</h1>
@@ -1079,13 +1156,16 @@
             </thead>
 
             <tbody>
-              ${cats.map(c => `
+              ${
+                  cats
+                      .map(
+                          (c) => `
                 <tr>
                   <td><strong>${esc(c.name)}</strong></td>
-                  <td>${c.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</td>
+                  <td>${c.type === "income" ? "Pemasukan" : "Pengeluaran"}</td>
                   <td>
-                    <span class="status-pill ${c.is_active ? 'active' : 'inactive'}">
-                      ${c.is_active ? 'Aktif' : 'Nonaktif'}
+                    <span class="status-pill ${c.is_active ? "active" : "inactive"}">
+                      ${c.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                   </td>
                   <td>
@@ -1098,37 +1178,42 @@
                     </button>
                   </td>
                 </tr>
-              `).join('') || '<tr><td colspan="4">Belum ada kategori</td></tr>'}
+              `,
+                      )
+                      .join("") ||
+                  '<tr><td colspan="4">Belum ada kategori</td></tr>'
+              }
             </tbody>
           </table>
         </div>
       </div>`;
 
-    document.getElementById('add-category').onclick = () => openCategoryModal();
+        document.getElementById("add-category").onclick = () =>
+            openCategoryModal();
 
-    root.querySelectorAll('[data-edit-cat]').forEach(b => {
-      b.onclick = () => openCategoryModal(
-        cats.find(c => c.id == b.dataset.editCat)
-      );
-    });
+        root.querySelectorAll("[data-edit-cat]").forEach((b) => {
+            b.onclick = () =>
+                openCategoryModal(cats.find((c) => c.id == b.dataset.editCat));
+        });
 
-    root.querySelectorAll('[data-delete-cat]').forEach(b => {
-      b.onclick = () => deleteCategory(b.dataset.deleteCat);
-    });
-  }
+        root.querySelectorAll("[data-delete-cat]").forEach((b) => {
+            b.onclick = () => deleteCategory(b.dataset.deleteCat);
+        });
+    }
 
-  async function usersPage(root) {
-    const pageAtStart = state.page;
-    const r = await api('/users');
+    async function usersPage(root) {
+        const pageAtStart = state.page;
+        const r = await api("/users");
 
-    if (
-      state.page !== pageAtStart ||
-      root !== document.getElementById('page-content')
-    ) return;
+        if (
+            state.page !== pageAtStart ||
+            root !== document.getElementById("page-content")
+        )
+            return;
 
-    state.users = getData(r) || [];
+        state.users = getData(r) || [];
 
-    root.innerHTML = `
+        root.innerHTML = `
       <div class="welcome">
         <div>
           <h1>Pengguna</h1>
@@ -1161,14 +1246,16 @@
             </thead>
 
             <tbody>
-              ${state.users.map(u => `
+              ${state.users
+                  .map(
+                      (u) => `
                 <tr>
                   <td><strong>${esc(u.name)}</strong></td>
                   <td>${esc(u.email)}</td>
-                  <td>${u.role === 'admin' ? 'Admin' : 'User'}</td>
+                  <td>${u.role === "admin" ? "Admin" : "User"}</td>
                   <td>
-                    <span class="status-pill ${u.is_active ? 'active' : 'inactive'}">
-                      ${u.is_active ? 'Aktif' : 'Nonaktif'}
+                    <span class="status-pill ${u.is_active ? "active" : "inactive"}">
+                      ${u.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                   </td>
                   <td>
@@ -1177,50 +1264,54 @@
                     </button>
                   </td>
                 </tr>
-              `).join('')}
+              `,
+                  )
+                  .join("")}
             </tbody>
           </table>
         </div>
       </div>`;
 
-    document.getElementById('add-user').onclick = () => openUserModal();
+        document.getElementById("add-user").onclick = () => openUserModal();
 
-    root.querySelectorAll('[data-edit-user]').forEach(b => {
-      b.onclick = () => openUserModal(
-        state.users.find(u => u.id == b.dataset.editUser)
-      );
-    });
-  }
-
-  async function reportsPage(root) {
-    const pageAtStart = state.page;
-    const p = new URLSearchParams({});
-
-    if (state.filters.start_date) {
-      p.set('start_date', state.filters.start_date);
+        root.querySelectorAll("[data-edit-user]").forEach((b) => {
+            b.onclick = () =>
+                openUserModal(
+                    state.users.find((u) => u.id == b.dataset.editUser),
+                );
+        });
     }
 
-    if (state.filters.end_date) {
-      p.set('end_date', state.filters.end_date);
-    }
+    async function reportsPage(root) {
+        const pageAtStart = state.page;
+        const p = new URLSearchParams({});
 
-    if (state.filters.type) {
-      p.set('type', state.filters.type);
-    }
+        if (state.filters.start_date) {
+            p.set("start_date", state.filters.start_date);
+        }
 
-    const r = await api(`/reports?${p}`);
+        if (state.filters.end_date) {
+            p.set("end_date", state.filters.end_date);
+        }
 
-    if (
-      state.page !== pageAtStart ||
-      root !== document.getElementById('page-content')
-    ) return;
+        if (state.filters.type) {
+            p.set("type", state.filters.type);
+        }
 
-    state.report = getData(r);
+        const r = await api(`/reports?${p}`);
 
-    const s = state.report?.summary || {};
-    const tx = state.report?.transactions || [];
+        if (
+            state.page !== pageAtStart ||
+            root !== document.getElementById("page-content")
+        )
+            return;
 
-    root.innerHTML = `
+        state.report = getData(r);
+
+        const s = state.report?.summary || {};
+        const tx = state.report?.transactions || [];
+
+        root.innerHTML = `
       <div class="welcome">
         <div>
           <h1>Laporan keuangan</h1>
@@ -1237,23 +1328,23 @@
           <div class="form-group">
             <label>Dari tanggal</label>
             <input class="field" id="report-start" type="date"
-              value="${esc(state.filters.start_date || '')}">
+              value="${esc(state.filters.start_date || "")}">
           </div>
 
           <div class="form-group">
             <label>Sampai tanggal</label>
             <input class="field" id="report-end" type="date"
-              value="${esc(state.filters.end_date || '')}">
+              value="${esc(state.filters.end_date || "")}">
           </div>
 
           <div class="form-group">
             <label>Jenis transaksi</label>
             <select class="select" id="report-type">
               <option value="">Semua jenis</option>
-              <option value="income" ${state.filters.type === 'income' ? 'selected' : ''}>
+              <option value="income" ${state.filters.type === "income" ? "selected" : ""}>
                 Pemasukan
               </option>
-              <option value="expense" ${state.filters.type === 'expense' ? 'selected' : ''}>
+              <option value="expense" ${state.filters.type === "expense" ? "selected" : ""}>
                 Pengeluaran
               </option>
             </select>
@@ -1297,109 +1388,129 @@
         ${transactionTable(tx, false)}
       </div>`;
 
-    document.getElementById('run-report').onclick = () => {
-      state.filters = {
-        start_date: document.getElementById('report-start').value,
-        end_date: document.getElementById('report-end').value,
-        type: document.getElementById('report-type').value
-      };
+        document.getElementById("run-report").onclick = () => {
+            state.filters = {
+                start_date: document.getElementById("report-start").value,
+                end_date: document.getElementById("report-end").value,
+                type: document.getElementById("report-type").value,
+            };
 
-      lastUpdatePage = null;
-      lastUpdateSignature = null;
+            lastUpdatePage = null;
+            lastUpdateSignature = null;
 
-      reportsPage(root).catch(e => toast(e.message, true));
-    };
+            reportsPage(root).catch((e) => toast(e.message, true));
+        };
 
-    document.getElementById('clear-report').onclick = () => {
-      state.filters = {};
-      lastUpdatePage = null;
-      lastUpdateSignature = null;
+        document.getElementById("clear-report").onclick = () => {
+            state.filters = {};
+            lastUpdatePage = null;
+            lastUpdateSignature = null;
 
-      reportsPage(root).catch(e => toast(e.message, true));
-    };
+            reportsPage(root).catch((e) => toast(e.message, true));
+        };
 
-    document.getElementById('export-report').onclick = () => exportCSV(tx);
+        document.getElementById("export-report").onclick = () => exportCSV(tx);
 
-    bindTableActions(root);
-  }
-
-  async function exportFilteredTransactions() {
-    const button = document.getElementById('export-transactions');
-    if (button) { button.disabled = true; button.innerHTML = '<i class="bi bi-hourglass-split"></i> Menyiapkan...'; }
-    try {
-      const allRows = [];
-      const perPage = 100;
-      let page = 1;
-      let lastPage = 1;
-      do {
-        const params = new URLSearchParams({ ...state.filters, per_page: perPage, page });
-        const response = await api(`/transactions?${params}`);
-        allRows.push(...(getData(response) || []));
-        lastPage = Number(response.meta?.last_page || 1);
-        page++;
-      } while (page <= lastPage);
-      exportCSV(allRows);
-      toast(`${allRows.length.toLocaleString('id-ID')} transaksi berhasil diekspor.`);
-    } catch (e) {
-      toast(e.message, true);
-    } finally {
-      if (button && button.isConnected) { button.disabled = false; button.innerHTML = '<i class="bi bi-download"></i> Ekspor CSV'; }
+        bindTableActions(root);
     }
-  }
 
-  function exportCSV(rows) {
-    const head = [
-      'Tanggal',
-      'Jenis',
-      'Keterangan',
-      'Kategori',
-      'Pengguna',
-      'Nominal',
-      'Uang Dibayar/Diterima',
-      'Kembalian'
-    ];
+    async function exportFilteredTransactions() {
+        const button = document.getElementById("export-transactions");
+        if (button) {
+            button.disabled = true;
+            button.innerHTML =
+                '<i class="bi bi-hourglass-split"></i> Menyiapkan...';
+        }
+        try {
+            const allRows = [];
+            const perPage = 100;
+            let page = 1;
+            let lastPage = 1;
+            do {
+                const params = new URLSearchParams({
+                    ...state.filters,
+                    per_page: perPage,
+                    page,
+                });
+                const response = await api(`/transactions?${params}`);
+                allRows.push(...(getData(response) || []));
+                lastPage = Number(response.meta?.last_page || 1);
+                page++;
+            } while (page <= lastPage);
+            exportCSV(allRows);
+            toast(
+                `${allRows.length.toLocaleString("id-ID")} transaksi berhasil diekspor.`,
+            );
+        } catch (e) {
+            toast(e.message, true);
+        } finally {
+            if (button && button.isConnected) {
+                button.disabled = false;
+                button.innerHTML = '<i class="bi bi-download"></i> Ekspor CSV';
+            }
+        }
+    }
 
-    const lines = [
-      head,
-      ...rows.map(t => [
-        t.transaction_date,
-        t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
-        t.description,
-        t.category?.name || '',
-        t.user?.name || '',
-        t.amount,
-        t.cash_received ?? '',
-        t.change_amount ?? ''
-      ])
-    ];
+    function exportCSV(rows) {
+        const head = [
+            "Tanggal",
+            "Jenis",
+            "Keterangan",
+            "Kategori",
+            "Pengguna",
+            "Nominal",
+            "Uang Dibayar/Diterima",
+            "Kembalian",
+        ];
 
-    const csv = '\uFEFF' + lines.map(row =>
-      row.map(v =>
-        '"' + String(v ?? '').replace(/"/g, '""') + '"'
-      ).join(';')
-    ).join('\n');
+        const lines = [
+            head,
+            ...rows.map((t) => [
+                t.transaction_date,
+                t.type === "income" ? "Pemasukan" : "Pengeluaran",
+                t.description,
+                t.category?.name || "",
+                t.user?.name || "",
+                t.amount,
+                t.cash_received ?? "",
+                t.change_amount ?? "",
+            ]),
+        ];
 
-    const a = document.createElement('a');
+        const csv =
+            "\uFEFF" +
+            lines
+                .map((row) =>
+                    row
+                        .map(
+                            (v) =>
+                                '"' + String(v ?? "").replace(/"/g, '""') + '"',
+                        )
+                        .join(";"),
+                )
+                .join("\n");
 
-    a.href = URL.createObjectURL(
-      new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    );
+        const a = document.createElement("a");
 
-    a.download = 'laporan-keuangan.csv';
-    a.click();
+        a.href = URL.createObjectURL(
+            new Blob([csv], { type: "text/csv;charset=utf-8" }),
+        );
 
-    URL.revokeObjectURL(a.href);
-  }
+        a.download = "laporan-keuangan.csv";
+        a.click();
 
-  function modal(title, body, submitLabel = 'Simpan') {
-    const old = document.getElementById('modal-root');
-    old?.remove();
+        URL.revokeObjectURL(a.href);
+    }
 
-    const wrap = document.createElement('div');
-    wrap.id = 'modal-root';
-    wrap.className = 'modal-backdrop';
+    function modal(title, body, submitLabel = "Simpan") {
+        const old = document.getElementById("modal-root");
+        old?.remove();
 
-    wrap.innerHTML = `
+        const wrap = document.createElement("div");
+        wrap.id = "modal-root";
+        wrap.className = "modal-backdrop";
+
+        wrap.innerHTML = `
       <div class="modal-card">
         <div class="modal-head">
           <h3>${title}</h3>
@@ -1418,33 +1529,33 @@
         </div>
       </div>`;
 
-    document.body.append(wrap);
+        document.body.append(wrap);
 
-    wrap.querySelectorAll('[data-close]').forEach(b => {
-      b.onclick = () => wrap.remove();
-    });
+        wrap.querySelectorAll("[data-close]").forEach((b) => {
+            b.onclick = () => wrap.remove();
+        });
 
-    wrap.addEventListener('click', e => {
-      if (e.target === wrap) wrap.remove();
-    });
+        wrap.addEventListener("click", (e) => {
+            if (e.target === wrap) wrap.remove();
+        });
 
-    return wrap;
-  }
+        return wrap;
+    }
 
-  async function openTransactionModal(type = 'income', existing = null) {
-    const cats = await getCategories();
+    async function openTransactionModal(type = "income", existing = null) {
+        const cats = await getCategories();
 
-    const m = modal(
-      existing ? 'Edit transaksi' : 'Catat transaksi',
-      `<form id="transaction-form" class="form-grid">
+        const m = modal(
+            existing ? "Edit transaksi" : "Catat transaksi",
+            `<form id="transaction-form" class="form-grid">
 
         <div class="form-group">
           <label>Jenis transaksi *</label>
           <select class="select" name="type" id="tx-type">
-            <option value="income" ${type === 'income' ? 'selected' : ''}>
+            <option value="income" ${type === "income" ? "selected" : ""}>
               Pemasukan
             </option>
-            <option value="expense" ${type === 'expense' ? 'selected' : ''}>
+            <option value="expense" ${type === "expense" ? "selected" : ""}>
               Pengeluaran
             </option>
           </select>
@@ -1460,11 +1571,15 @@
         <div class="form-group">
           <label>Kategori *</label>
           <select class="select" name="category_id" id="tx-category" required>
-            ${cats.filter(c => c.is_active && c.type === type).map(c =>
-              `<option value="${c.id}" ${existing?.category_id == c.id ? 'selected' : ''}>
+            ${cats
+                .filter((c) => c.is_active && c.type === type)
+                .map(
+                    (c) =>
+                        `<option value="${c.id}" ${existing?.category_id == c.id ? "selected" : ""}>
                 ${esc(c.name)}
-              </option>`
-            ).join('')}
+              </option>`,
+                )
+                .join("")}
           </select>
         </div>
 
@@ -1473,7 +1588,7 @@
           <input class="field" type="text" id="tx-amount" name="amount"
             inputmode="numeric" autocomplete="off"
             placeholder="Contoh: 150.000"
-            value="${esc(formatAmount(existing?.amount || ''))}" required>
+            value="${esc(formatAmount(existing?.amount || ""))}" required>
         </div>
 
         <div class="form-group" id="cash-received-group">
@@ -1481,7 +1596,7 @@
           <input class="field" type="text" id="tx-cash-received"
             name="cash_received" inputmode="numeric" autocomplete="off"
             placeholder="Contoh: 100.000"
-            value="${existing?.cash_received ? esc(formatAmount(existing.cash_received)) : ''}">
+            value="${existing?.cash_received ? esc(formatAmount(existing.cash_received)) : ""}">
           <span class="hint" id="cash-received-hint">Masukkan uang tunai yang diserahkan untuk transaksi ini.</span>
         </div>
 
@@ -1495,7 +1610,7 @@
         <div class="form-group full">
           <label>Keterangan *</label>
           <textarea class="field" name="description"
-            placeholder="Jelaskan transaksi..." required>${esc(existing?.description || '')}</textarea>
+            placeholder="Jelaskan transaksi..." required>${esc(existing?.description || "")}</textarea>
         </div>
 
         <div class="form-group full">
@@ -1576,541 +1691,640 @@
           </span>
         </div>
       </form>`,
-      'Simpan transaksi'
-    );
-
-    const form = m.querySelector('#transaction-form');
-    const amountInput = m.querySelector('#tx-amount');
-    const cashReceivedInput = m.querySelector('#tx-cash-received');
-    const changeDisplay = m.querySelector('#tx-change-display');
-    const changeHint = m.querySelector('#tx-change-hint');
-    const cashReceivedLabel = m.querySelector('#cash-received-label');
-    const cashReceivedHint = m.querySelector('#cash-received-hint');
-    const ocrProgress = m.querySelector('#ocr-progress');
-    const ocrDetails = m.querySelector('#ocr-details');
-    const ocrRawText = m.querySelector('#ocr-raw-text');
-    const ocrInput = m.querySelector('#ocr-input');
-    const ocrStatus = m.querySelector('#ocr-status');
-    const typeEl = m.querySelector('#tx-type');
-    const categoryEl = m.querySelector('#tx-category');
-
-    const galleryInput = m.querySelector('#proof-gallery');
-    const cameraInput = m.querySelector('#proof-camera');
-
-    const cameraBox = m.querySelector('#camera-box');
-    const video = m.querySelector('#camera-preview');
-    const previewBox = m.querySelector('#proof-preview-box');
-    const preview = m.querySelector('#proof-preview');
-
-    let selectedFile = null;
-    let cameraStream = null;
-    let previewUrl = null;
-    let facingMode = 'environment';
-
-    function stopCamera() {
-      if (cameraStream) {
-        cameraStream.getTracks().forEach(track => track.stop());
-        cameraStream = null;
-      }
-
-      video.srcObject = null;
-      cameraBox.style.display = 'none';
-    }
-
-    function clearPreview() {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-        previewUrl = null;
-      }
-    }
-
-    function showPreview(file) {
-      if (!file || !file.type.startsWith('image/')) {
-        toast('File harus berupa gambar.', true);
-        return;
-      }
-
-      clearPreview();
-
-      selectedFile = file;
-      previewUrl = URL.createObjectURL(file);
-      preview.src = previewUrl;
-      previewBox.style.display = 'block';
-
-      stopCamera();
-    }
-
-    function handleFile(input) {
-      const file = input.files?.[0];
-
-      if (file) {
-        showPreview(file);
-      }
-    }
-
-    function removePhoto() {
-      selectedFile = null;
-      galleryInput.value = '';
-      cameraInput.value = '';
-
-      clearPreview();
-      preview.removeAttribute('src');
-      previewBox.style.display = 'none';
-    }
-
-    function numericValue(value) {
-      return Number(String(value ?? '').replace(/\D/g, '')) || 0;
-    }
-
-    function updateChange() {
-      const amount = numericValue(amountInput.value);
-      const receivedText = cashReceivedInput.value.trim();
-      const received = numericValue(receivedText);
-
-      if (!receivedText) {
-        changeDisplay.textContent = money(0);
-        changeHint.textContent = 'Masukkan uang diterima untuk menghitung kembalian.';
-        changeHint.style.color = '';
-        return;
-      }
-
-      if (received < amount) {
-        changeDisplay.textContent = money(0);
-        changeHint.textContent = `Uang masih kurang ${money(amount - received)}.`;
-        changeHint.style.color = '#d97706';
-        return;
-      }
-
-      changeDisplay.textContent = money(received - amount);
-      changeHint.textContent = 'Kembalian dihitung otomatis.';
-      changeHint.style.color = '#16a34a';
-    }
-
-    amountInput.addEventListener('input', () => {
-      amountInput.value = formatAmount(amountInput.value);
-      updateChange();
-    });
-
-    cashReceivedInput.addEventListener('input', () => {
-      cashReceivedInput.value = formatAmount(cashReceivedInput.value);
-      updateChange();
-    });
-
-    updateChange();
-    updateCashLabels();
-
-    function updateCashLabels() {
-      const isExpense = typeEl.value === 'expense';
-      cashReceivedLabel.textContent = isExpense ? 'Uang dibayarkan (Rp)' : 'Uang diterima (Rp)';
-      cashReceivedHint.textContent = isExpense
-        ? 'Masukkan uang yang diserahkan untuk membayar transaksi.'
-        : 'Masukkan uang yang diterima dari transaksi.';
-      changeHint.textContent = cashReceivedInput.value.trim()
-        ? changeHint.textContent
-        : (isExpense ? 'Kembalian dari pembayaran akan dihitung otomatis.' : 'Selisih uang yang diterima dan nominal dihitung otomatis.');
-    }
-
-    function loadTesseract() {
-      if (window.Tesseract) return Promise.resolve(window.Tesseract);
-      if (window.__kasflowTesseractLoading) return window.__kasflowTesseractLoading;
-
-      window.__kasflowTesseractLoading = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-        script.async = true;
-        script.onload = () => window.Tesseract
-          ? resolve(window.Tesseract)
-          : reject(new Error('Library OCR tidak berhasil dimuat.'));
-        script.onerror = () => reject(new Error('Gagal memuat library OCR. Periksa koneksi internet.'));
-        document.head.appendChild(script);
-      });
-
-      return window.__kasflowTesseractLoading;
-    }
-
-    function findReceiptAmount(text) {
-      const lines = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      const amountPattern = /(?:rp\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|(?:rp\s*)?\d{4,}/gi;
-      const preferred = lines.filter(line => /grand\s*total|total\s*bayar|total|jumlah\s*bayar|tagihan|amount\s*due/i.test(line));
-
-      function lastAmount(line) {
-        const matches = line.match(amountPattern);
-        if (!matches?.length) return 0;
-        const normalized = String(matches[matches.length - 1]).replace(/[.,]\d{2}$/, '');
-        return numericValue(normalized);
-      }
-
-      for (const line of preferred.reverse()) {
-        const amount = lastAmount(line);
-        if (amount > 0) return amount;
-      }
-
-      return lines.reduce((largest, line) => Math.max(largest, lastAmount(line)), 0);
-    }
-
-    async function runReceiptOcr(file) {
-      if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        toast('File nota harus berupa gambar.', true);
-        return;
-      }
-      if (file.size > 12 * 1024 * 1024) {
-        toast('Ukuran foto maksimal 12 MB.', true);
-        return;
-      }
-
-      showPreview(file);
-      ocrStatus.textContent = 'Menyiapkan pembacaan nota...';
-      ocrStatus.classList.remove('success', 'error');
-      ocrProgress.hidden = false;
-      ocrProgress.style.setProperty('--progress', '0%');
-      ocrDetails.hidden = true;
-      ocrRawText.textContent = '';
-
-      try {
-        const Tesseract = await loadTesseract();
-        const result = await Tesseract.recognize(file, 'ind+eng', {
-          logger: info => {
-            if (info.status === 'recognizing text') {
-              const percent = Math.round((info.progress || 0) * 100);
-              ocrStatus.textContent = `Membaca nota... ${percent}%`;
-              ocrProgress.style.setProperty('--progress', `${percent}%`);
-            } else if (info.status) {
-              ocrStatus.textContent = 'Memproses nota: ' + info.status;
-            }
-          }
-        });
-
-        const rawText = result.data?.text || '';
-        const detected = findReceiptAmount(rawText);
-        ocrRawText.textContent = rawText.trim() || 'Tidak ada teks yang berhasil dibaca.';
-        ocrDetails.hidden = false;
-        ocrProgress.style.setProperty('--progress', '100%');
-        ocrProgress.hidden = true;
-
-        if (!detected) {
-          ocrStatus.textContent = 'Nominal total belum ditemukan. Isi nominal secara manual atau coba foto yang lebih jelas.';
-          ocrStatus.classList.add('error');
-          toast('OCR belum menemukan nominal. Silakan periksa foto.', true);
-          return;
-        }
-
-        amountInput.value = formatAmount(detected);
-        updateChange();
-        ocrStatus.textContent = `Nominal terdeteksi ${money(detected)}. Periksa hasil scan sebelum menyimpan.`;
-        ocrStatus.classList.add('success');
-        toast('Nota berhasil dibaca. Nominal sudah dimasukkan.');
-      } catch (error) {
-        console.error('OCR error:', error);
-        ocrProgress.hidden = true;
-        ocrStatus.textContent = error.message || 'OCR gagal dijalankan. Periksa koneksi internet.';
-        ocrStatus.classList.add('error');
-        toast(error.message || 'Gagal membaca nota.', true);
-      }
-    }
-
-    m.querySelector('#scan-receipt').addEventListener('click', () => ocrInput.click());
-    ocrInput.addEventListener('change', async () => {
-      const file = ocrInput.files?.[0];
-      if (file) await runReceiptOcr(file);
-      ocrInput.value = '';
-    });
-
-    typeEl.addEventListener('change', () => {
-      updateCashLabels();
-      updateChange();
-      categoryEl.innerHTML = cats
-        .filter(c => c.is_active && c.type === typeEl.value)
-        .map(c => `<option value="${c.id}">${esc(c.name)}</option>`)
-        .join('');
-    });
-
-    m.querySelector('#choose-gallery').addEventListener('click', () => {
-      galleryInput.click();
-    });
-
-    m.querySelector('#choose-camera').addEventListener('click', async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        cameraInput.click();
-        return;
-      }
-
-      try {
-        stopCamera();
-
-        cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false
-        });
-
-        video.srcObject = cameraStream;
-        cameraBox.style.display = 'block';
-
-        await video.play();
-      } catch (error) {
-        stopCamera();
-
-        if (
-          error.name === 'NotAllowedError' ||
-          error.name === 'PermissionDeniedError'
-        ) {
-          toast('Izin kamera ditolak. Periksa izin kamera browser.', true);
-        } else {
-          toast('Kamera langsung tidak tersedia. Membuka kamera perangkat...');
-          cameraInput.click();
-        }
-      }
-    });
-
-    galleryInput.addEventListener('change', () => handleFile(galleryInput));
-    cameraInput.addEventListener('change', () => handleFile(cameraInput));
-
-    m.querySelector('#switch-camera').addEventListener('click', async () => {
-      facingMode = facingMode === 'environment' ? 'user' : 'environment';
-
-      stopCamera();
-
-      try {
-        cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false
-        });
-
-        video.srcObject = cameraStream;
-        cameraBox.style.display = 'block';
-
-        await video.play();
-      } catch (error) {
-        stopCamera();
-        toast('Kamera lain tidak tersedia.', true);
-      }
-    });
-
-    m.querySelector('#close-camera').addEventListener('click', stopCamera);
-
-    m.querySelector('#capture-photo').addEventListener('click', () => {
-      if (!video.videoWidth || !video.videoHeight) {
-        toast('Kamera belum siap.', true);
-        return;
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-
-      canvas.getContext('2d').drawImage(
-        video,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-
-      canvas.toBlob(blob => {
-        if (!blob) {
-          toast('Gagal mengambil foto.', true);
-          return;
-        }
-
-        const file = new File(
-          [blob],
-          `bukti-transaksi-${Date.now()}.jpg`,
-          { type: 'image/jpeg' }
+            "Simpan transaksi",
         );
 
-        showPreview(file);
-      }, 'image/jpeg', 0.85);
-    });
+        const form = m.querySelector("#transaction-form");
+        const amountInput = m.querySelector("#tx-amount");
+        const cashReceivedInput = m.querySelector("#tx-cash-received");
+        const changeDisplay = m.querySelector("#tx-change-display");
+        const changeHint = m.querySelector("#tx-change-hint");
+        const cashReceivedLabel = m.querySelector("#cash-received-label");
+        const cashReceivedHint = m.querySelector("#cash-received-hint");
+        const ocrProgress = m.querySelector("#ocr-progress");
+        const ocrDetails = m.querySelector("#ocr-details");
+        const ocrRawText = m.querySelector("#ocr-raw-text");
+        const ocrInput = m.querySelector("#ocr-input");
+        const ocrStatus = m.querySelector("#ocr-status");
+        const typeEl = m.querySelector("#tx-type");
+        const categoryEl = m.querySelector("#tx-category");
 
-    m.querySelector('#remove-proof').addEventListener('click', removePhoto);
+        const galleryInput = m.querySelector("#proof-gallery");
+        const cameraInput = m.querySelector("#proof-camera");
 
-    m.querySelectorAll('[data-close]').forEach(button => {
-      button.addEventListener('click', () => {
-        stopCamera();
-        clearPreview();
-      });
-    });
+        const cameraBox = m.querySelector("#camera-box");
+        const video = m.querySelector("#camera-preview");
+        const previewBox = m.querySelector("#proof-preview-box");
+        const preview = m.querySelector("#proof-preview");
 
-    m.addEventListener('click', event => {
-      if (event.target === m) {
-        stopCamera();
-        clearPreview();
-      }
-    });
+        let selectedFile = null;
+        let cameraStream = null;
+        let previewUrl = null;
+        let facingMode = "environment";
 
-    m.querySelector('#modal-submit').addEventListener('click', async () => {
-      if (!form.reportValidity()) return;
+        function stopCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach((track) => track.stop());
+                cameraStream = null;
+            }
 
-      const fd = new FormData(form);
-
-      const payload = {
-        type: fd.get('type'),
-        transaction_date: fd.get('transaction_date'),
-        category_id: Number(fd.get('category_id')),
-        amount: Number(String(fd.get('amount') || '').replace(/\D/g, '')),
-        cash_received: String(fd.get('cash_received') || '').trim()
-          ? Number(String(fd.get('cash_received')).replace(/\D/g, ''))
-          : null,
-        description: fd.get('description')
-      };
-
-      const submitButton = m.querySelector('#modal-submit');
-      submitButton.disabled = true;
-      submitButton.textContent = 'Menyimpan...';
-
-      try {
-        let result;
-
-        if (existing) {
-          result = await api(`/transactions/${existing.id}`, {
-            method: 'PUT',
-            body: JSON.stringify(payload)
-          });
-        } else {
-          result = await api('/transactions', {
-            method: 'POST',
-            body: JSON.stringify(payload)
-          });
+            video.srcObject = null;
+            cameraBox.style.display = "none";
         }
 
-        const transaction = getData(result);
-        const transactionId = existing?.id || transaction?.id;
-
-        if (selectedFile && transactionId) {
-          const proofData = new FormData();
-          proofData.append('proof', selectedFile);
-
-          await api(`/transactions/${transactionId}/proof`, {
-            method: 'POST',
-            body: proofData
-          });
+        function clearPreview() {
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+                previewUrl = null;
+            }
         }
 
-        stopCamera();
-        clearPreview();
-        m.remove();
+        function showPreview(file) {
+            if (!file || !file.type.startsWith("image/")) {
+                toast("File harus berupa gambar.", true);
+                return;
+            }
 
-        toast('Transaksi berhasil disimpan.');
+            clearPreview();
 
-        await refreshCurrent();
-      } catch (error) {
-        toast(error.message, true);
-        submitButton.disabled = false;
-        submitButton.textContent = 'Simpan transaksi';
-      }
-    });
-  }
+            selectedFile = file;
+            previewUrl = URL.createObjectURL(file);
+            preview.src = previewUrl;
+            previewBox.style.display = "block";
 
-  async function editTransaction(id) {
-    try {
-      const t = getData(await api(`/transactions/${id}`));
-      openTransactionModal(t.type, t);
-    } catch (e) {
-      toast(e.message, true);
+            stopCamera();
+        }
+
+        function handleFile(input) {
+            const file = input.files?.[0];
+
+            if (file) {
+                showPreview(file);
+            }
+        }
+
+        function removePhoto() {
+            selectedFile = null;
+            galleryInput.value = "";
+            cameraInput.value = "";
+
+            clearPreview();
+            preview.removeAttribute("src");
+            previewBox.style.display = "none";
+        }
+
+        function numericValue(value) {
+            return Number(String(value ?? "").replace(/\D/g, "")) || 0;
+        }
+
+        function updateChange() {
+            const amount = numericValue(amountInput.value);
+            const receivedText = cashReceivedInput.value.trim();
+            const received = numericValue(receivedText);
+
+            if (!receivedText) {
+                changeDisplay.textContent = money(0);
+                changeHint.textContent =
+                    "Masukkan uang diterima untuk menghitung kembalian.";
+                changeHint.style.color = "";
+                return;
+            }
+
+            if (received < amount) {
+                changeDisplay.textContent = money(0);
+                changeHint.textContent = `Uang masih kurang ${money(amount - received)}.`;
+                changeHint.style.color = "#d97706";
+                return;
+            }
+
+            changeDisplay.textContent = money(received - amount);
+            changeHint.textContent = "Kembalian dihitung otomatis.";
+            changeHint.style.color = "#16a34a";
+        }
+
+        amountInput.addEventListener("input", () => {
+            amountInput.value = formatAmount(amountInput.value);
+            updateChange();
+        });
+
+        cashReceivedInput.addEventListener("input", () => {
+            cashReceivedInput.value = formatAmount(cashReceivedInput.value);
+            updateChange();
+        });
+
+        updateChange();
+        updateCashLabels();
+
+        function updateCashLabels() {
+            const isExpense = typeEl.value === "expense";
+            cashReceivedLabel.textContent = isExpense
+                ? "Uang dibayarkan (Rp)"
+                : "Uang diterima (Rp)";
+            cashReceivedHint.textContent = isExpense
+                ? "Masukkan uang yang diserahkan untuk membayar transaksi."
+                : "Masukkan uang yang diterima dari transaksi.";
+            changeHint.textContent = cashReceivedInput.value.trim()
+                ? changeHint.textContent
+                : isExpense
+                  ? "Kembalian dari pembayaran akan dihitung otomatis."
+                  : "Selisih uang yang diterima dan nominal dihitung otomatis.";
+        }
+
+        function loadTesseract() {
+            if (window.Tesseract) return Promise.resolve(window.Tesseract);
+            if (window.__kasflowTesseractLoading)
+                return window.__kasflowTesseractLoading;
+
+            window.__kasflowTesseractLoading = new Promise(
+                (resolve, reject) => {
+                    const script = document.createElement("script");
+                    script.src =
+                        "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+                    script.async = true;
+                    script.onload = () =>
+                        window.Tesseract
+                            ? resolve(window.Tesseract)
+                            : reject(
+                                  new Error(
+                                      "Library OCR tidak berhasil dimuat.",
+                                  ),
+                              );
+                    script.onerror = () =>
+                        reject(
+                            new Error(
+                                "Gagal memuat library OCR. Periksa koneksi internet.",
+                            ),
+                        );
+                    document.head.appendChild(script);
+                },
+            );
+
+            return window.__kasflowTesseractLoading;
+        }
+
+        function findReceiptAmount(text) {
+            const lines = String(text || "")
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter(Boolean);
+
+            function parseAmount(value) {
+                const cleaned = String(value).replace(/[^\d.,]/g, "");
+                if (!cleaned) return 0;
+
+                // Format Indonesia: 30.200 atau 30,200
+                if (/^\d{1,3}(?:[.,]\d{3})+$/.test(cleaned)) {
+                    return Number(cleaned.replace(/[.,]/g, ""));
+                }
+
+                // Format tanpa pemisah: 30200
+                if (/^\d{4,}$/.test(cleaned)) {
+                    return Number(cleaned);
+                }
+
+                return 0;
+            }
+
+            const amountPattern =
+                /(?:rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+|(?:rp\.?\s*)?\d{4,}/gi;
+
+            const totalKeywords =
+  /\b(total|tofal|grand\s*total|jumlah|total\s*bayar|amount\s*due|net\s*total|tagihan|harus\s*dibayar)\b/i;
+
+            const excludedKeywords =
+                /\b(dpp|ppn|pajak|tax|hemat|diskon|discount|kembali|change|tunai|cash|subtotal|nomor|no\.?|invoice|trx|transaksi|tanggal|telp|telepon)\b/i;
+
+            const candidates = [];
+
+            for (const line of lines) {
+                if (!totalKeywords.test(line) || excludedKeywords.test(line)) {
+                    continue;
+                }
+
+                const matches = line.match(amountPattern);
+                if (!matches?.length) continue;
+
+                const amount = parseAmount(matches[matches.length - 1]);
+
+                if (amount >= 100) {
+                    candidates.push({
+                        amount,
+                        score: /grand\s*total|total\s*bayar|harus\s*dibayar|amount\s*due/i.test(
+                            line,
+                        )
+                            ? 3
+                            : 2,
+                    });
+                }
+            }
+
+            candidates.sort((a, b) => b.score - a.score);
+
+            return candidates[0]?.amount || 0;
+        }
+
+        async function runReceiptOcr(file) {
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                toast("File nota harus berupa gambar.", true);
+                return;
+            }
+            if (file.size > 12 * 1024 * 1024) {
+                toast("Ukuran foto maksimal 12 MB.", true);
+                return;
+            }
+
+            showPreview(file);
+            ocrStatus.textContent = "Menyiapkan pembacaan nota...";
+            ocrStatus.classList.remove("success", "error");
+            ocrProgress.hidden = false;
+            ocrProgress.style.setProperty("--progress", "0%");
+            ocrDetails.hidden = true;
+            ocrRawText.textContent = "";
+
+            try {
+                const Tesseract = await loadTesseract();
+                const result = await Tesseract.recognize(file, "ind+eng", {
+                    logger: (info) => {
+                        if (info.status === "recognizing text") {
+                            const percent = Math.round(
+                                (info.progress || 0) * 100,
+                            );
+                            ocrStatus.textContent = `Membaca nota... ${percent}%`;
+                            ocrProgress.style.setProperty(
+                                "--progress",
+                                `${percent}%`,
+                            );
+                        } else if (info.status) {
+                            ocrStatus.textContent =
+                                "Memproses nota: " + info.status;
+                        }
+                    },
+                });
+
+                const rawText = result.data?.text || "";
+                const detected = findReceiptAmount(rawText);
+                ocrRawText.textContent =
+                    rawText.trim() || "Tidak ada teks yang berhasil dibaca.";
+                ocrDetails.hidden = false;
+                ocrProgress.style.setProperty("--progress", "100%");
+                ocrProgress.hidden = true;
+
+                if (!detected) {
+                    ocrStatus.textContent =
+                        "Nominal total belum ditemukan. Isi nominal secara manual atau coba foto yang lebih jelas.";
+                    ocrStatus.classList.add("error");
+                    toast(
+                        "OCR belum menemukan nominal. Silakan periksa foto.",
+                        true,
+                    );
+                    return;
+                }
+
+                amountInput.value = formatAmount(detected);
+                updateChange();
+                ocrStatus.textContent = `Nominal terdeteksi ${money(detected)}. Periksa hasil scan sebelum menyimpan.`;
+                ocrStatus.classList.add("success");
+                toast("Nota berhasil dibaca. Nominal sudah dimasukkan.");
+            } catch (error) {
+                console.error("OCR error:", error);
+                ocrProgress.hidden = true;
+                ocrStatus.textContent =
+                    error.message ||
+                    "OCR gagal dijalankan. Periksa koneksi internet.";
+                ocrStatus.classList.add("error");
+                toast(error.message || "Gagal membaca nota.", true);
+            }
+        }
+
+        m.querySelector("#scan-receipt").addEventListener("click", () =>
+            ocrInput.click(),
+        );
+        ocrInput.addEventListener("change", async () => {
+            const file = ocrInput.files?.[0];
+            if (file) await runReceiptOcr(file);
+            ocrInput.value = "";
+        });
+
+        typeEl.addEventListener("change", () => {
+            updateCashLabels();
+            updateChange();
+            categoryEl.innerHTML = cats
+                .filter((c) => c.is_active && c.type === typeEl.value)
+                .map((c) => `<option value="${c.id}">${esc(c.name)}</option>`)
+                .join("");
+        });
+
+        m.querySelector("#choose-gallery").addEventListener("click", () => {
+            galleryInput.click();
+        });
+
+        m.querySelector("#choose-camera").addEventListener(
+            "click",
+            async () => {
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    cameraInput.click();
+                    return;
+                }
+
+                try {
+                    stopCamera();
+
+                    cameraStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: facingMode } },
+                        audio: false,
+                    });
+
+                    video.srcObject = cameraStream;
+                    cameraBox.style.display = "block";
+
+                    await video.play();
+                } catch (error) {
+                    stopCamera();
+
+                    if (
+                        error.name === "NotAllowedError" ||
+                        error.name === "PermissionDeniedError"
+                    ) {
+                        toast(
+                            "Izin kamera ditolak. Periksa izin kamera browser.",
+                            true,
+                        );
+                    } else {
+                        toast(
+                            "Kamera langsung tidak tersedia. Membuka kamera perangkat...",
+                        );
+                        cameraInput.click();
+                    }
+                }
+            },
+        );
+
+        galleryInput.addEventListener("change", () => handleFile(galleryInput));
+        cameraInput.addEventListener("change", () => handleFile(cameraInput));
+
+        m.querySelector("#switch-camera").addEventListener(
+            "click",
+            async () => {
+                facingMode =
+                    facingMode === "environment" ? "user" : "environment";
+
+                stopCamera();
+
+                try {
+                    cameraStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: facingMode } },
+                        audio: false,
+                    });
+
+                    video.srcObject = cameraStream;
+                    cameraBox.style.display = "block";
+
+                    await video.play();
+                } catch (error) {
+                    stopCamera();
+                    toast("Kamera lain tidak tersedia.", true);
+                }
+            },
+        );
+
+        m.querySelector("#close-camera").addEventListener("click", stopCamera);
+
+        m.querySelector("#capture-photo").addEventListener("click", () => {
+            if (!video.videoWidth || !video.videoHeight) {
+                toast("Kamera belum siap.", true);
+                return;
+            }
+
+            const canvas = document.createElement("canvas");
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            canvas
+                .getContext("2d")
+                .drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob(
+                (blob) => {
+                    if (!blob) {
+                        toast("Gagal mengambil foto.", true);
+                        return;
+                    }
+
+                    const file = new File(
+                        [blob],
+                        `bukti-transaksi-${Date.now()}.jpg`,
+                        { type: "image/jpeg" },
+                    );
+
+                    showPreview(file);
+                },
+                "image/jpeg",
+                0.85,
+            );
+        });
+
+        m.querySelector("#remove-proof").addEventListener("click", removePhoto);
+
+        m.querySelectorAll("[data-close]").forEach((button) => {
+            button.addEventListener("click", () => {
+                stopCamera();
+                clearPreview();
+            });
+        });
+
+        m.addEventListener("click", (event) => {
+            if (event.target === m) {
+                stopCamera();
+                clearPreview();
+            }
+        });
+
+        m.querySelector("#modal-submit").addEventListener("click", async () => {
+            if (!form.reportValidity()) return;
+
+            const fd = new FormData(form);
+
+            const payload = {
+                type: fd.get("type"),
+                transaction_date: fd.get("transaction_date"),
+                category_id: Number(fd.get("category_id")),
+                amount: Number(
+                    String(fd.get("amount") || "").replace(/\D/g, ""),
+                ),
+                cash_received: String(fd.get("cash_received") || "").trim()
+                    ? Number(String(fd.get("cash_received")).replace(/\D/g, ""))
+                    : null,
+                description: fd.get("description"),
+            };
+
+            const submitButton = m.querySelector("#modal-submit");
+            submitButton.disabled = true;
+            submitButton.textContent = "Menyimpan...";
+
+            try {
+                let result;
+
+                if (existing) {
+                    result = await api(`/transactions/${existing.id}`, {
+                        method: "PUT",
+                        body: JSON.stringify(payload),
+                    });
+                } else {
+                    result = await api("/transactions", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                    });
+                }
+
+                const transaction = getData(result);
+                const transactionId = existing?.id || transaction?.id;
+
+                if (selectedFile && transactionId) {
+                    const proofData = new FormData();
+                    proofData.append("proof", selectedFile);
+
+                    await api(`/transactions/${transactionId}/proof`, {
+                        method: "POST",
+                        body: proofData,
+                    });
+                }
+
+                stopCamera();
+                clearPreview();
+                m.remove();
+
+                toast("Transaksi berhasil disimpan.");
+
+                await refreshCurrent();
+            } catch (error) {
+                toast(error.message, true);
+                submitButton.disabled = false;
+                submitButton.textContent = "Simpan transaksi";
+            }
+        });
     }
-  }
 
-  // Pop-up konfirmasi hapus (pengganti confirm() bawaan browser)
-  function confirmDelete({ title, message, detail = '', confirmLabel = 'Ya, hapus', onConfirm }) {
-    const m = modal(
-      title,
-      `<div style="text-align:center;padding:6px 0">
+    async function editTransaction(id) {
+        try {
+            const t = getData(await api(`/transactions/${id}`));
+            openTransactionModal(t.type, t);
+        } catch (e) {
+            toast(e.message, true);
+        }
+    }
+
+    // Pop-up konfirmasi hapus (pengganti confirm() bawaan browser)
+    function confirmDelete({
+        title,
+        message,
+        detail = "",
+        confirmLabel = "Ya, hapus",
+        onConfirm,
+    }) {
+        const m = modal(
+            title,
+            `<div style="text-align:center;padding:6px 0">
         <div style="font-size:42px;color:#d9534f;line-height:1">
           <i class="bi bi-exclamation-triangle"></i>
         </div>
         <p style="margin:12px 0 4px;font-weight:600">${message}</p>
-        ${detail ? `<p style="margin:0;color:var(--muted)">${detail}</p>` : ''}
+        ${detail ? `<p style="margin:0;color:var(--muted)">${detail}</p>` : ""}
         <p style="margin:10px 0 0;font-size:12px;color:var(--muted)">
           Tindakan ini tidak dapat dibatalkan.
         </p>
       </div>`,
-      confirmLabel
-    );
+            confirmLabel,
+        );
 
-    const submit = m.querySelector('#modal-submit');
-    submit.classList.remove('btn-primary');
-    submit.classList.add('btn-danger');
+        const submit = m.querySelector("#modal-submit");
+        submit.classList.remove("btn-primary");
+        submit.classList.add("btn-danger");
 
-    submit.onclick = async () => {
-      submit.disabled = true;
-      submit.textContent = 'Menghapus...';
+        submit.onclick = async () => {
+            submit.disabled = true;
+            submit.textContent = "Menghapus...";
 
-      try {
-        await onConfirm();
-        m.remove();
-      } catch (e) {
-        toast(e.message, true);
-        submit.disabled = false;
-        submit.textContent = confirmLabel;
-      }
-    };
-  }
-
-  async function deleteTransaction(id) {
-    const t = state.transactions.find(x => String(x.id) === String(id));
-
-    confirmDelete({
-      title: 'Hapus transaksi?',
-      message: 'Apakah kamu yakin ingin menghapus transaksi ini?',
-      detail: t
-        ? `${esc(t.description || '-')} · ${money(t.amount)}`
-        : '',
-      onConfirm: async () => {
-        await api(`/transactions/${id}`, { method: 'DELETE' });
-        toast('Transaksi dihapus.');
-        await refreshCurrent();
-      }
-    });
-  }
-
-  async function showProof(id) {
-    try {
-      const blob = await api(`/transactions/${id}/proof`);
-
-      if (!(blob instanceof Blob)) {
-        throw new Error('Format bukti transaksi dari server tidak sesuai.');
-      }
-
-      const url = URL.createObjectURL(blob);
-
-      const m = modal(
-        'Bukti transaksi',
-        `<img src="${url}" alt="Bukti transaksi"
-          style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px;background:#f5f7f5">`,
-        'Tutup'
-      );
-
-      m.querySelector('#modal-submit').onclick = () => {
-        m.remove();
-        URL.revokeObjectURL(url);
-      };
-
-      m.querySelectorAll('[data-close]').forEach(button => {
-        button.addEventListener('click', () => URL.revokeObjectURL(url));
-      });
-    } catch (e) {
-      toast(e.message, true);
+            try {
+                await onConfirm();
+                m.remove();
+            } catch (e) {
+                toast(e.message, true);
+                submit.disabled = false;
+                submit.textContent = confirmLabel;
+            }
+        };
     }
-  }
 
-  function openCategoryModal(cat = null) {
-    const m = modal(
-      cat ? 'Edit kategori' : 'Tambah kategori',
-      `<form id="category-form" class="form-grid">
+    async function deleteTransaction(id) {
+        const t = state.transactions.find((x) => String(x.id) === String(id));
+
+        confirmDelete({
+            title: "Hapus transaksi?",
+            message: "Apakah kamu yakin ingin menghapus transaksi ini?",
+            detail: t
+                ? `${esc(t.description || "-")} · ${money(t.amount)}`
+                : "",
+            onConfirm: async () => {
+                await api(`/transactions/${id}`, { method: "DELETE" });
+                toast("Transaksi dihapus.");
+                await refreshCurrent();
+            },
+        });
+    }
+
+    async function showProof(id) {
+        try {
+            const blob = await api(`/transactions/${id}/proof`);
+
+            if (!(blob instanceof Blob)) {
+                throw new Error(
+                    "Format bukti transaksi dari server tidak sesuai.",
+                );
+            }
+
+            const url = URL.createObjectURL(blob);
+
+            const m = modal(
+                "Bukti transaksi",
+                `<img src="${url}" alt="Bukti transaksi"
+          style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px;background:#f5f7f5">`,
+                "Tutup",
+            );
+
+            m.querySelector("#modal-submit").onclick = () => {
+                m.remove();
+                URL.revokeObjectURL(url);
+            };
+
+            m.querySelectorAll("[data-close]").forEach((button) => {
+                button.addEventListener("click", () =>
+                    URL.revokeObjectURL(url),
+                );
+            });
+        } catch (e) {
+            toast(e.message, true);
+        }
+    }
+
+    function openCategoryModal(cat = null) {
+        const m = modal(
+            cat ? "Edit kategori" : "Tambah kategori",
+            `<form id="category-form" class="form-grid">
         <div class="form-group full">
           <label>Nama kategori *</label>
           <input class="field" name="name"
-            value="${esc(cat?.name || '')}"
+            value="${esc(cat?.name || "")}"
             placeholder="Contoh: Operasional" required>
         </div>
 
         <div class="form-group">
           <label>Jenis *</label>
           <select class="select" name="type">
-            <option value="income" ${cat?.type === 'income' ? 'selected' : ''}>
+            <option value="income" ${cat?.type === "income" ? "selected" : ""}>
               Pemasukan
             </option>
-            <option value="expense" ${cat?.type === 'expense' ? 'selected' : ''}>
+            <option value="expense" ${cat?.type === "expense" ? "selected" : ""}>
               Pengeluaran
             </option>
           </select>
@@ -2119,10 +2333,10 @@
         <div class="form-group">
           <label>Status</label>
           <select class="select" name="is_active">
-            <option value="1" ${cat?.is_active !== false ? 'selected' : ''}>
+            <option value="1" ${cat?.is_active !== false ? "selected" : ""}>
               Aktif
             </option>
-            <option value="0" ${cat?.is_active === false ? 'selected' : ''}>
+            <option value="0" ${cat?.is_active === false ? "selected" : ""}>
               Nonaktif
             </option>
           </select>
@@ -2131,77 +2345,77 @@
         <div class="form-group full">
           <label>Deskripsi</label>
           <textarea class="field" name="description"
-            placeholder="Deskripsi kategori">${esc(cat?.description || '')}</textarea>
+            placeholder="Deskripsi kategori">${esc(cat?.description || "")}</textarea>
         </div>
-      </form>`
-    );
+      </form>`,
+        );
 
-    m.querySelector('#modal-submit').onclick = async () => {
-      const f = m.querySelector('form');
+        m.querySelector("#modal-submit").onclick = async () => {
+            const f = m.querySelector("form");
 
-      if (!f.reportValidity()) return;
+            if (!f.reportValidity()) return;
 
-      const fd = new FormData(f);
+            const fd = new FormData(f);
 
-      const data = {
-        name: fd.get('name'),
-        type: fd.get('type'),
-        is_active: fd.get('is_active') === '1',
-        description: fd.get('description') || null
-      };
+            const data = {
+                name: fd.get("name"),
+                type: fd.get("type"),
+                is_active: fd.get("is_active") === "1",
+                description: fd.get("description") || null,
+            };
 
-      try {
-        await api(cat ? `/categories/${cat.id}` : '/categories', {
-          method: cat ? 'PUT' : 'POST',
-          body: JSON.stringify(data)
+            try {
+                await api(cat ? `/categories/${cat.id}` : "/categories", {
+                    method: cat ? "PUT" : "POST",
+                    body: JSON.stringify(data),
+                });
+
+                m.remove();
+                toast("Kategori berhasil disimpan.");
+
+                await refreshCurrent();
+            } catch (e) {
+                toast(e.message, true);
+            }
+        };
+    }
+
+    async function deleteCategory(id) {
+        confirmDelete({
+            title: "Hapus kategori?",
+            message: "Apakah kamu yakin ingin menghapus kategori ini?",
+            detail: "Kategori yang sudah dipakai transaksi tidak dapat dihapus.",
+            onConfirm: async () => {
+                await api(`/categories/${id}`, { method: "DELETE" });
+                toast("Kategori dihapus.");
+                await refreshCurrent();
+            },
         });
+    }
 
-        m.remove();
-        toast('Kategori berhasil disimpan.');
-
-        await refreshCurrent();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
-  }
-
-  async function deleteCategory(id) {
-    confirmDelete({
-      title: 'Hapus kategori?',
-      message: 'Apakah kamu yakin ingin menghapus kategori ini?',
-      detail: 'Kategori yang sudah dipakai transaksi tidak dapat dihapus.',
-      onConfirm: async () => {
-        await api(`/categories/${id}`, { method: 'DELETE' });
-        toast('Kategori dihapus.');
-        await refreshCurrent();
-      }
-    });
-  }
-
-  function openUserModal(user = null) {
-    const m = modal(
-      user ? 'Edit pengguna' : 'Tambah pengguna',
-      `<form id="user-form" class="form-grid">
+    function openUserModal(user = null) {
+        const m = modal(
+            user ? "Edit pengguna" : "Tambah pengguna",
+            `<form id="user-form" class="form-grid">
         <div class="form-group full">
           <label>Nama lengkap *</label>
           <input class="field" name="name"
-            value="${esc(user?.name || '')}" required>
+            value="${esc(user?.name || "")}" required>
         </div>
 
         <div class="form-group full">
           <label>Email *</label>
           <input class="field" type="email" name="email"
-            value="${esc(user?.email || '')}" required>
+            value="${esc(user?.email || "")}" required>
         </div>
 
         <div class="form-group">
           <label>Role *</label>
           <select class="select" name="role">
-            <option value="employee" ${user?.role !== 'admin' ? 'selected' : ''}>
+            <option value="employee" ${user?.role !== "admin" ? "selected" : ""}>
               User
             </option>
-            <option value="admin" ${user?.role === 'admin' ? 'selected' : ''}>
+            <option value="admin" ${user?.role === "admin" ? "selected" : ""}>
               Admin
             </option>
           </select>
@@ -2210,118 +2424,115 @@
         <div class="form-group">
           <label>Status</label>
           <select class="select" name="is_active">
-            <option value="1" ${user?.is_active !== false ? 'selected' : ''}>
+            <option value="1" ${user?.is_active !== false ? "selected" : ""}>
               Aktif
             </option>
-            <option value="0" ${user?.is_active === false ? 'selected' : ''}>
+            <option value="0" ${user?.is_active === false ? "selected" : ""}>
               Nonaktif
             </option>
           </select>
         </div>
 
         <div class="form-group full">
-          <label>Password ${user ? '(kosongkan jika tidak diubah)' : '*'}</label>
+          <label>Password ${user ? "(kosongkan jika tidak diubah)" : "*"}</label>
           <input class="field" type="password" name="password"
-            ${user ? '' : 'required'}
+            ${user ? "" : "required"}
             minlength="8" autocomplete="new-password">
         </div>
-      </form>`
-    );
+      </form>`,
+        );
 
-    m.querySelector('#modal-submit').onclick = async () => {
-      const f = m.querySelector('form');
+        m.querySelector("#modal-submit").onclick = async () => {
+            const f = m.querySelector("form");
 
-      if (!f.reportValidity()) return;
+            if (!f.reportValidity()) return;
 
-      const fd = new FormData(f);
+            const fd = new FormData(f);
 
-      const data = {
-        name: fd.get('name'),
-        email: fd.get('email'),
-        role: fd.get('role'),
-        is_active: fd.get('is_active') === '1'
-      };
+            const data = {
+                name: fd.get("name"),
+                email: fd.get("email"),
+                role: fd.get("role"),
+                is_active: fd.get("is_active") === "1",
+            };
 
-      if (fd.get('password')) {
-        data.password = fd.get('password');
-        data.password_confirmation = fd.get('password');
-      }
+            if (fd.get("password")) {
+                data.password = fd.get("password");
+                data.password_confirmation = fd.get("password");
+            }
 
-      try {
-        await api(user ? `/users/${user.id}` : '/users', {
-          method: user ? 'PUT' : 'POST',
-          body: JSON.stringify(data)
-        });
+            try {
+                await api(user ? `/users/${user.id}` : "/users", {
+                    method: user ? "PUT" : "POST",
+                    body: JSON.stringify(data),
+                });
 
-        m.remove();
-        toast('Data pengguna berhasil disimpan.');
+                m.remove();
+                toast("Data pengguna berhasil disimpan.");
 
-        await refreshCurrent();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
-  }
-
-  // Dipanggil setelah pengguna menyimpan/menghapus data. Halaman tetap sama
-  // (state.page tidak diubah), hanya data dimuat ulang.
-  async function refreshCurrent() {
-    lastUpdatePage = null;
-    lastUpdateSignature = null;
-
-    await renderShell();
-  }
-
-  async function logout(callApi = true) {
-    stopAutoUpdate();
-
-    try {
-      if (callApi && state.token) {
-        await api('/logout', { method: 'POST' });
-      }
-    } catch (e) {}
-
-    state.token = null;
-    state.user = null;
-    state.page = 'dashboard';
-    state.pageNo = 1;
-    state.filters = {};
-
-    localStorage.removeItem('kasflow_token');
-    localStorage.removeItem('kasflow_user');
-
-    loginView();
-  }
-
-  async function start() {
-    if (!state.token || !state.user) {
-      loginView();
-      return;
+                await refreshCurrent();
+            } catch (e) {
+                toast(e.message, true);
+            }
+        };
     }
 
-    try {
-      const me = getData(await api('/user'));
+    // Dipanggil setelah pengguna menyimpan/menghapus data. Halaman tetap sama
+    // (state.page tidak diubah), hanya data dimuat ulang.
+    async function refreshCurrent() {
+        lastUpdatePage = null;
+        lastUpdateSignature = null;
 
-      state.user = me;
-
-      localStorage.setItem(
-        'kasflow_user',
-        JSON.stringify(me)
-      );
-
-      const hash = location.hash.replace('#', '');
-
-      state.page = navItems().some(x => x[0] === hash)
-        ? hash
-        : 'dashboard';
-
-      await renderShell();
-
-      startAutoUpdate();
-    } catch (e) {
-      logout(false);
+        await renderShell();
     }
-  }
 
-  start();
+    async function logout(callApi = true) {
+        stopAutoUpdate();
+
+        try {
+            if (callApi && state.token) {
+                await api("/logout", { method: "POST" });
+            }
+        } catch (e) {}
+
+        state.token = null;
+        state.user = null;
+        state.page = "dashboard";
+        state.pageNo = 1;
+        state.filters = {};
+
+        localStorage.removeItem("kasflow_token");
+        localStorage.removeItem("kasflow_user");
+
+        loginView();
+    }
+
+    async function start() {
+        if (!state.token || !state.user) {
+            loginView();
+            return;
+        }
+
+        try {
+            const me = getData(await api("/user"));
+
+            state.user = me;
+
+            localStorage.setItem("kasflow_user", JSON.stringify(me));
+
+            const hash = location.hash.replace("#", "");
+
+            state.page = navItems().some((x) => x[0] === hash)
+                ? hash
+                : "dashboard";
+
+            await renderShell();
+
+            startAutoUpdate();
+        } catch (e) {
+            logout(false);
+        }
+    }
+
+    start();
 })();
