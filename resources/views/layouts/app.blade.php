@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- Main CSS -->
-    <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=7">
 
     @stack('styles')
 </head>
@@ -27,6 +27,25 @@
 
     <!-- Main Content -->
     @yield('content')
+
+    <!-- KasFlow animated loading -->
+    <div id="kasflow-loader" class="kasflow-loader" aria-hidden="true">
+        <div class="kasflow-loader-card">
+            <div class="kasflow-loader-scene" id="kasflow-loader-scene" data-kind="wallet">
+                <div class="loader-glow"></div>
+                <div class="loader-wallet"><span></span></div>
+                <div class="loader-money loader-money-one">Rp</div>
+                <div class="loader-money loader-money-two">Rp</div>
+                <div class="loader-coin loader-coin-one">+</div>
+                <div class="loader-coin loader-coin-two">+</div>
+                <div class="loader-receipt"><i></i><i></i><i></i></div>
+                <div class="loader-chart"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="kasflow-loader-brand">Kas<span>Flow</span></div>
+            <div class="kasflow-loader-message" id="kasflow-loader-message">Menyiapkan keuangan...</div>
+            <div class="kasflow-loader-track"><span></span></div>
+        </div>
+    </div>
 
     <!-- Toast Notification -->
     <div
@@ -43,7 +62,7 @@
 </script>
 
     <!-- Main JavaScript -->
-    <script src="{{ asset('js/webapp.js') }}?v=5"></script>
+    <script src="{{ asset('js/webapp.js') }}?v=6"></script>
 
     @stack('scripts')
 

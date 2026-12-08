@@ -29,10 +29,22 @@ class ReportController extends Controller
             'end_date' => $validated['end_date'] ?? null,
             'type' => $validated['type'] ?? null,
             'category_id' => isset($validated['category_id']) ? (int) $validated['category_id'] : null,
+            'user_id' => isset($validated['user_id']) ? (int) $validated['user_id'] : null,
+            'period' => $validated['period'] ?? 'month',
         ];
 
         $query = $this->summaryService->buildFilteredQuery($filters);
         $summary = $this->summaryService->calculateSummary($query);
+
+        $periodFormat = match ($filters['period']) {
+            'day' => '%Y-%m-%d',
+            'year' => '%Y',
+            default => '%Y-%m',
+        };
+        $series = (clone $query)->selectRaw("DATE_FORMAT(transaction_date, '{$periodFormat}') as period,
+            SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
+            SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expense")
+            ->groupBy('period')->orderBy('period')->get();
 
         $transactions = (clone $query)
             ->with(['category:id,name', 'user:id,name'])
@@ -45,6 +57,7 @@ class ReportController extends Controller
             data: [
                 'filters' => $filters,
                 'summary' => $summary,
+                'series' => $series,
                 'transactions' => ReportTransactionResource::collection($transactions),
             ],
             message: 'Laporan transaksi berhasil dibuat.'

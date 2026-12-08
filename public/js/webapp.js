@@ -7,6 +7,38 @@
     const API = (window.APP_CONFIG?.apiBase || "/api").replace(/\/$/, "");
     const app = document.getElementById("app");
 
+    // Animated loader for financial activities (income, expense, receipt, report).
+    const loaderRoot = document.getElementById("kasflow-loader");
+    const loaderScene = document.getElementById("kasflow-loader-scene");
+    const loaderMessage = document.getElementById("kasflow-loader-message");
+    let loaderDepth = 0;
+    let loaderHideTimer = null;
+
+    function showKasFlowLoader(kind = "wallet", message = "Memproses...") {
+        if (!loaderRoot) return;
+        clearTimeout(loaderHideTimer);
+        loaderDepth += 1;
+        loaderScene.dataset.kind = kind;
+        loaderMessage.textContent = message;
+        loaderRoot.classList.add("is-visible");
+        loaderRoot.setAttribute("aria-hidden", "false");
+    }
+
+    function hideKasFlowLoader(force = false) {
+        if (!loaderRoot) return;
+        loaderDepth = force ? 0 : Math.max(0, loaderDepth - 1);
+        if (loaderDepth > 0) return;
+        loaderHideTimer = setTimeout(() => {
+            loaderRoot.classList.remove("is-visible");
+            loaderRoot.setAttribute("aria-hidden", "true");
+        }, 180);
+    }
+
+    window.KasFlowLoading = {
+        show: showKasFlowLoader,
+        hide: hideKasFlowLoader,
+    };
+
     function readStoredUser() {
         try {
             return JSON.parse(localStorage.getItem("kasflow_user") || "null");
@@ -144,26 +176,52 @@
             headers["Content-Type"] = "application/json";
         }
 
-        const res = await fetch(`${API}${path}`, {
-            cache: "no-store",
-            ...options,
-            headers,
-        });
+        const method = String(options.method || "GET").toUpperCase();
+        const shouldAnimate = ["POST", "PUT", "PATCH", "DELETE"].includes(method)
+            && !/\/(login|logout)$/.test(path);
+        let loaderKind = "wallet";
+        let loaderText = "Menyimpan perubahan...";
 
-        const ct = res.headers.get("content-type") || "";
-        const data = ct.includes("application/json")
-            ? await res.json()
-            : await res.blob();
-
-        if (!res.ok) {
-            if (res.status === 401 && state.token) {
-                logout(false);
-            }
-
-            throw new Error(data?.message || `Request gagal (${res.status})`);
+        if (/receipt|ocr/i.test(path)) {
+            loaderKind = "receipt";
+            loaderText = "Membaca nota...";
+        } else if (/report|export/i.test(path)) {
+            loaderKind = "report";
+            loaderText = "Menyiapkan laporan...";
+        } else if (/transaction/i.test(path)) {
+            const payload = options.body && !(options.body instanceof FormData)
+                ? (() => { try { return JSON.parse(options.body); } catch (_) { return {}; } })()
+                : {};
+            loaderKind = payload.type === "expense" ? "expense" : "income";
+            loaderText = method === "DELETE" ? "Menghapus transaksi..." : "Memproses transaksi...";
         }
 
-        return data;
+        if (shouldAnimate) showKasFlowLoader(loaderKind, loaderText);
+
+        try {
+            const res = await fetch(`${API}${path}`, {
+                cache: "no-store",
+                ...options,
+                headers,
+            });
+
+            const ct = res.headers.get("content-type") || "";
+            const data = ct.includes("application/json")
+                ? await res.json()
+                : await res.blob();
+
+            if (!res.ok) {
+                if (res.status === 401 && state.token) {
+                    logout(false);
+                }
+
+                throw new Error(data?.message || `Request gagal (${res.status})`);
+            }
+
+            return data;
+        } finally {
+            if (shouldAnimate) hideKasFlowLoader();
+        }
     }
 
     const getData = (x) => x?.data ?? x;
@@ -226,6 +284,11 @@
             if (!isAdmin()) return null;
 
             data = getData(await api("/users"));
+        } else if (state.page === "notifications") {
+            data = getData(await api("/notifications"));
+        } else if (state.page === "activity") {
+            if (!isAdmin()) return null;
+            data = getData(await api("/audit-logs"));
         } else if (state.page === "reports") {
             if (!isAdmin()) return null;
 
@@ -239,9 +302,10 @@
                 params.set("end_date", state.filters.end_date);
             }
 
-            if (state.filters.type) {
-                params.set("type", state.filters.type);
-            }
+            if (state.filters.type) params.set("type", state.filters.type);
+            if (state.filters.category_id) params.set("category_id", state.filters.category_id);
+            if (state.filters.user_id) params.set("user_id", state.filters.user_id);
+            if (state.filters.period) params.set("period", state.filters.period);
 
             data = getData(await api(`/reports?${params}`));
         }
@@ -443,9 +507,10 @@
                 ["categories", "tags", "Kategori"],
                 ["users", "people", "Pengguna"],
                 ["reports", "bar-chart-line", "Laporan"],
+                ["activity", "clock-history", "Audit Log"],
             );
         }
-
+        base.push(["notifications", "bell", "Notifikasi"]);
         return base;
     }
 
@@ -549,6 +614,8 @@
                 categories: "Kategori",
                 users: "Pengguna",
                 reports: "Laporan",
+                notifications: "Notifikasi",
+                activity: "Audit Log",
             }[state.page] || "Dashboard"
         );
     }
@@ -624,6 +691,10 @@
                 await usersPage(root);
             } else if (state.page === "reports") {
                 await reportsPage(root);
+            } else if (state.page === "notifications") {
+                await notificationsPage(root);
+            } else if (state.page === "activity") {
+                await activityPage(root);
             }
         } catch (e) {
             if (root !== document.getElementById("page-content")) return;
@@ -645,13 +716,13 @@
     }
 
     async function loadDashboard() {
-        const [dash, tx] = await Promise.all([
-            api("/dashboard"),
-            api("/transactions?per_page=6"),
-        ]);
+        const requests = [api("/dashboard"), api("/transactions?per_page=6")];
+        if (isAdmin()) requests.push(api("/user-performance"));
+        const results = await Promise.all(requests);
 
-        state.dashboard = getData(dash);
-        state.transactions = getData(tx) || [];
+        state.dashboard = getData(results[0]);
+        state.transactions = getData(results[1]) || [];
+        state.userPerformance = isAdmin() ? getData(results[2]) : null;
     }
 
     function dashboardPage(root) {
@@ -773,6 +844,8 @@
           </div>
         </div>
 
+        ${isAdmin() ? userPerformanceMarkup(state.userPerformance) : ""}
+
         <div class="panel table-panel">
           <div class="table-toolbar">
             <div>
@@ -804,6 +877,38 @@
 
             bindTableActions(root);
         });
+    }
+
+    function userPerformanceMarkup(payload) {
+        const users = payload?.users || [];
+        return `
+          <div class="panel table-panel user-performance-panel">
+            <div class="table-toolbar">
+              <div>
+                <div class="panel-title">Performa pengguna</div>
+                <div class="panel-sub">Aktivitas pencatatan transaksi seluruh akun</div>
+              </div>
+              <div class="performance-summary">
+                <span><strong>${Number(payload?.active_users || 0)}</strong> akun aktif</span>
+                <span><strong>${Number(payload?.total_transactions || 0).toLocaleString("id-ID")}</strong> transaksi</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Pengguna</th><th>Role</th><th>Transaksi</th><th>Pemasukan</th><th>Pengeluaran</th><th>Transaksi terakhir</th><th>Status</th></tr></thead>
+                <tbody>${users.length ? users.map(u => `
+                  <tr>
+                    <td><strong>${esc(u.name)}</strong><div class="muted-cell">${esc(u.email)}</div></td>
+                    <td>${u.role === "admin" ? "Admin" : "Pegawai"}</td>
+                    <td><strong>${Number(u.total_transactions || 0).toLocaleString("id-ID")}</strong></td>
+                    <td class="amount-income">${money(u.total_income)}</td>
+                    <td class="amount-expense">${money(u.total_expense)}</td>
+                    <td>${u.last_transaction_date ? new Date(u.last_transaction_date).toLocaleDateString("id-ID") : "Belum ada"}</td>
+                    <td><span class="status-pill ${u.is_active ? "active" : "inactive"}">${u.is_active ? "Aktif" : "Nonaktif"}</span></td>
+                  </tr>`).join("") : '<tr><td colspan="7"><div class="empty-state">Belum ada data pengguna.</div></td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>`;
     }
 
     function chartMarkup(items) {
@@ -930,7 +1035,10 @@
       <div class="panel table-panel">
         <div class="table-toolbar transaction-toolbar">
           <div><div class="panel-title">Daftar transaksi</div><div class="panel-sub">${Number(state.meta?.total || 0).toLocaleString("id-ID")} transaksi ditemukan</div></div>
-          <button class="btn btn-light btn-sm" id="export-transactions"><i class="bi bi-download"></i> Ekspor CSV</button>
+          <div class="table-toolbar-actions">
+            ${isAdmin() ? '<button class="btn btn-danger btn-sm" id="bulk-delete-transactions" disabled><i class="bi bi-trash"></i> Hapus terpilih (<span id="selected-tx-count">0</span>)</button>' : ''}
+            <button class="btn btn-light btn-sm" id="export-transactions"><i class="bi bi-download"></i> Ekspor CSV</button>
+          </div>
         </div>
         <div class="transaction-filters">
           <div class="transaction-search"><i class="bi bi-search"></i><input class="field" id="filter-search" placeholder="Cari ID, keterangan, kategori, atau pengguna..." value="${esc(state.filters.q || "")}"></div>
@@ -1005,15 +1113,40 @@
                     document.getElementById("apply-filter").click();
             });
         bindTableActions(root);
+        if (isAdmin()) {
+            const selectAll = root.querySelector('#select-all-transactions');
+            const bulkButton = root.querySelector('#bulk-delete-transactions');
+            const updateSelection = () => {
+                const boxes = [...root.querySelectorAll('.transaction-select')];
+                const selected = boxes.filter(x => x.checked).length;
+                if (bulkButton) bulkButton.disabled = selected === 0;
+                const count = root.querySelector('#selected-tx-count');
+                if (count) count.textContent = selected;
+                if (selectAll) {
+                    selectAll.checked = boxes.length > 0 && selected === boxes.length;
+                    selectAll.indeterminate = selected > 0 && selected < boxes.length;
+                }
+            };
+            selectAll?.addEventListener('change', () => {
+                root.querySelectorAll('.transaction-select').forEach(box => box.checked = selectAll.checked);
+                updateSelection();
+            });
+            root.querySelectorAll('.transaction-select').forEach(box => box.addEventListener('change', updateSelection));
+            bulkButton?.addEventListener('click', () => {
+                const ids = [...root.querySelectorAll('.transaction-select:checked')].map(x => Number(x.value));
+                if (ids.length) deleteTransactionsBulk(ids);
+            });
+        }
     }
 
     function transactionTable(items, actions) {
         if (!items?.length)
             return `<div class="empty-state"><i class="bi bi-receipt"></i><strong>Belum ada transaksi</strong><span>Coba ubah filter atau tambahkan transaksi baru.</span></div>`;
-        return `<div class="table-wrap"><table class="transactions-table"><thead><tr><th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? "<th>Dibuat oleh</th>" : ""}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? "<th>Aksi</th>" : ""}</tr></thead><tbody>${items
+        return `<div class="table-wrap"><table class="transactions-table"><thead><tr>${actions && isAdmin() ? '<th><input type="checkbox" id="select-all-transactions" aria-label="Pilih semua transaksi di halaman"></th>' : ''}<th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? "<th>Dibuat oleh</th>" : ""}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? "<th>Aksi</th>" : ""}</tr></thead><tbody>${items
             .map(
                 (t) => `
       <tr>
+        ${actions && isAdmin() ? `<td><input type="checkbox" class="transaction-select" value="${t.id}" aria-label="Pilih transaksi ${t.id}"></td>` : ''}
         <td><strong class="transaction-code">TRX-${String(t.id).padStart(5, "0")}</strong><small class="table-date">${dateFmt(t.transaction_date)}</small></td>
         <td><span class="type-pill ${t.type}"><i class="bi bi-${t.type === "income" ? "arrow-down-left" : "arrow-up-right"}"></i>${t.type === "income" ? "Pemasukan" : "Pengeluaran"}</span></td>
         <td class="transaction-description"><strong>${esc(t.description || "-")}</strong></td>
@@ -1259,9 +1392,10 @@
                     </span>
                   </td>
                   <td>
-                    <button class="btn btn-light btn-sm" data-edit-user="${u.id}">
-                      <i class="bi bi-pencil"></i> Edit
-                    </button>
+                    <div class="table-actions">
+                      <button class="btn btn-light btn-sm" data-edit-user="${u.id}"><i class="bi bi-pencil"></i> Edit</button>
+                      ${Number(u.id) !== Number(state.user?.id || state.currentUser?.id || 0) ? `<button class="btn btn-danger btn-sm" data-delete-user="${u.id}" title="Hapus akun"><i class="bi bi-trash"></i></button>` : '<span class="muted-cell">Akun Anda</span>'}
+                    </div>
                   </td>
                 </tr>
               `,
@@ -1275,11 +1409,27 @@
         document.getElementById("add-user").onclick = () => openUserModal();
 
         root.querySelectorAll("[data-edit-user]").forEach((b) => {
-            b.onclick = () =>
-                openUserModal(
-                    state.users.find((u) => u.id == b.dataset.editUser),
-                );
+            b.onclick = () => openUserModal(state.users.find((u) => u.id == b.dataset.editUser));
         });
+        root.querySelectorAll("[data-delete-user]").forEach((b) => {
+            b.onclick = () => deleteUser(b.dataset.deleteUser);
+        });
+    }
+
+    async function notificationsPage(root) {
+        const response = await api('/notifications');
+        const items = getData(response) || [];
+        root.innerHTML = `<div class="welcome"><div><h1>Pusat notifikasi</h1><p>Informasi transaksi dan aktivitas terbaru.</p></div><button class="btn btn-light" id="read-all-notifications"><i class="bi bi-check2-all"></i> Tandai semua dibaca</button></div>
+        <div class="activity-list">${items.length ? items.map(n => `<article class="activity-item ${n.read_at ? '' : 'unread'}"><span class="activity-icon"><i class="bi bi-${n.kind === 'expense' ? 'arrow-up-right' : n.kind === 'income' ? 'arrow-down-left' : 'bell'}"></i></span><div class="activity-copy"><strong>${esc(n.title)}</strong><p>${esc(n.message)}</p><small>${new Date(n.created_at).toLocaleString('id-ID')}</small></div>${n.read_at ? '<span class="read-label">Dibaca</span>' : `<button class="btn btn-light btn-sm" data-read-notification="${n.id}">Tandai dibaca</button>`}</article>`).join('') : '<div class="empty-state"><i class="bi bi-bell-slash"></i><strong>Belum ada notifikasi</strong><p>Aktivitas penting akan muncul di sini.</p></div>'}</div>`;
+        document.getElementById('read-all-notifications')?.addEventListener('click', async () => { await api('/notifications/read-all', {method:'POST'}); notificationsPage(root); });
+        root.querySelectorAll('[data-read-notification]').forEach(btn => btn.addEventListener('click', async () => { await api(`/notifications/${btn.dataset.readNotification}/read`, {method:'POST'}); notificationsPage(root); }));
+    }
+
+    async function activityPage(root) {
+        const response = await api('/audit-logs');
+        const payload = getData(response);
+        const items = payload?.data || [];
+        root.innerHTML = `<div class="welcome"><div><h1>Audit log</h1><p>Jejak perubahan data yang dilakukan pengguna.</p></div><span class="audit-count">${payload?.total || items.length} aktivitas</span></div><div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th><th>Detail</th><th>Alamat IP</th></tr></thead><tbody>${items.length ? items.map(x => `<tr><td>${new Date(x.created_at).toLocaleString('id-ID')}</td><td><strong>${esc(x.user_name || 'Pengguna dihapus')}</strong></td><td><span class="audit-action">${esc(x.action)}</span></td><td>${esc(x.description)}</td><td>${esc(x.ip_address || '-')}</td></tr>`).join('') : '<tr><td colspan="5"><div class="empty-state">Belum ada aktivitas tercatat.</div></td></tr>'}</tbody></table></div></div>`;
     }
 
     async function reportsPage(root) {
@@ -1298,7 +1448,14 @@
             p.set("type", state.filters.type);
         }
 
-        const r = await api(`/reports?${p}`);
+        if (state.filters.category_id) p.set('category_id', state.filters.category_id);
+        if (state.filters.user_id) p.set('user_id', state.filters.user_id);
+        if (state.filters.period) p.set('period', state.filters.period);
+        const [r, categoryResponse, userResponse] = await Promise.all([
+            api(`/reports?${p}`), api('/categories'), api('/users')
+        ]);
+        const reportCategories = getData(categoryResponse) || [];
+        const reportUsers = getData(userResponse) || [];
 
         if (
             state.page !== pageAtStart ||
@@ -1318,9 +1475,9 @@
           <p>Ringkasan dan daftar transaksi berdasarkan periode.</p>
         </div>
 
-        <button class="btn btn-light" id="export-report">
-          <i class="bi bi-download"></i> Ekspor CSV
-        </button>
+        <div class="report-actions"><button class="btn btn-light" id="export-report">
+          <i class="bi bi-file-earmark-spreadsheet"></i> Unduh Excel (.xls)
+        </button><button class="btn btn-primary" id="print-report"><i class="bi bi-file-earmark-pdf"></i> Cetak PDF</button></div>
       </div>
 
       <div class="panel" style="margin-bottom:17px">
@@ -1337,6 +1494,18 @@
               value="${esc(state.filters.end_date || "")}">
           </div>
 
+          <div class="form-group">
+            <label>Kategori</label>
+            <select class="select" id="report-category"><option value="">Semua kategori</option>${reportCategories.map(c => `<option value="${c.id}" ${state.filters.category_id == c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+          </div>
+          <div class="form-group">
+            <label>Pengguna</label>
+            <select class="select" id="report-user"><option value="">Semua pengguna</option>${reportUsers.map(u => `<option value="${u.id}" ${state.filters.user_id == u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+          </div>
+          <div class="form-group">
+            <label>Kelompok waktu</label>
+            <select class="select" id="report-period"><option value="day" ${state.filters.period === 'day' ? 'selected' : ''}>Harian</option><option value="month" ${!state.filters.period || state.filters.period === 'month' ? 'selected' : ''}>Bulanan</option><option value="year" ${state.filters.period === 'year' ? 'selected' : ''}>Tahunan</option></select>
+          </div>
           <div class="form-group">
             <label>Jenis transaksi</label>
             <select class="select" id="report-type">
@@ -1377,6 +1546,12 @@
         </div>
       </div>
 
+      <div class="panel trend-panel" style="margin-bottom:17px">
+        <div class="panel-head"><div><div class="panel-title">Tren keuangan</div><div class="panel-sub">Perbandingan pemasukan dan pengeluaran</div></div></div>
+        <div class="trend-list">${(state.report?.series || []).length ? state.report.series.map(point => { const max = Math.max(...state.report.series.map(x => Math.max(Number(x.income), Number(x.expense))), 1); return `<div class="trend-row"><span>${esc(point.period)}</span><div class="trend-track"><i class="trend-income" style="width:${Math.max(0, Number(point.income) / max * 100)}%"></i><i class="trend-expense" style="width:${Math.max(0, Number(point.expense) / max * 100)}%"></i></div><small>${money(point.income)} / ${money(point.expense)}</small></div>`; }).join('') : '<div class="empty-state">Belum ada data untuk periode ini.</div>'}</div>
+        <div class="trend-legend"><span><i class="dot" style="background:#16845b"></i>Pemasukan</span><span><i class="dot" style="background:#d95d58"></i>Pengeluaran</span></div>
+      </div>
+
       <div class="panel table-panel">
         <div class="table-toolbar">
           <div>
@@ -1393,6 +1568,9 @@
                 start_date: document.getElementById("report-start").value,
                 end_date: document.getElementById("report-end").value,
                 type: document.getElementById("report-type").value,
+                category_id: document.getElementById("report-category").value,
+                user_id: document.getElementById("report-user").value,
+                period: document.getElementById("report-period").value,
             };
 
             lastUpdatePage = null;
@@ -1409,7 +1587,8 @@
             reportsPage(root).catch((e) => toast(e.message, true));
         };
 
-        document.getElementById("export-report").onclick = () => exportCSV(tx);
+        document.getElementById("export-report").onclick = () => exportExcelReport(tx, s, state.report?.filters || state.filters);
+        document.getElementById("print-report").onclick = () => window.print();
 
         bindTableActions(root);
     }
@@ -1449,6 +1628,47 @@
                 button.innerHTML = '<i class="bi bi-download"></i> Ekspor CSV';
             }
         }
+    }
+
+    function exportExcelReport(rows, summary, filters) {
+        const escapeXml = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const cell = (value, type = "String", style = "") => `<Cell${style ? ` ss:StyleID="${style}"` : ""}><Data ss:Type="${type}">${escapeXml(value)}</Data></Cell>`;
+        const row = (cells) => `<Row>${cells.join("")}</Row>`;
+        const detailRows = [
+            row(["Tanggal", "Jenis", "Keterangan", "Kategori", "Pengguna", "Nominal", "Uang Dibayar/Diterima", "Kembalian"].map(v => cell(v, "String", "Header"))),
+            ...rows.map(t => row([
+                cell(t.transaction_date || ""),
+                cell(t.type === "income" ? "Pemasukan" : "Pengeluaran"),
+                cell(t.description || ""),
+                cell(t.category?.name || ""),
+                cell(t.user?.name || ""),
+                cell(Number(t.amount || 0), "Number", t.type === "income" ? "Income" : "Expense"),
+                cell(t.cash_received == null ? "" : Number(t.cash_received), t.cash_received == null ? "String" : "Number"),
+                cell(t.change_amount == null ? "" : Number(t.change_amount), t.change_amount == null ? "String" : "Number"),
+            ]))
+        ].join("");
+        const summaryRows = [
+            row([cell("KASFLOW — LAPORAN KEUANGAN", "String", "Title")]),
+            row([cell("Dibuat pada"), cell(new Date().toLocaleString("id-ID"))]),
+            row([cell("Tanggal mulai"), cell(filters?.start_date || "Semua tanggal")]),
+            row([cell("Tanggal akhir"), cell(filters?.end_date || "Semua tanggal")]),
+            row([cell("Jenis transaksi"), cell(filters?.type === "income" ? "Pemasukan" : filters?.type === "expense" ? "Pengeluaran" : "Semua jenis")]),
+            row([cell("Kategori"), cell(filters?.category_id || "Semua kategori")]),
+            row([cell("Pengguna"), cell(filters?.user_id || "Semua pengguna")]),
+            row([cell("Total pemasukan"), cell(Number(summary?.total_income || 0), "Number", "Income")]),
+            row([cell("Total pengeluaran"), cell(Number(summary?.total_expense || 0), "Number", "Expense")]),
+            row([cell("Saldo bersih"), cell(Number(summary?.balance || 0), "Number", "Total")]),
+            row([cell("Jumlah transaksi"), cell(rows.length, "Number", "Total")]),
+        ].join("");
+        const xml = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Arial" ss:Size="10"/></Style><Style ss:ID="Title"><Font ss:Bold="1" ss:Size="16" ss:Color="#172554"/></Style><Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#172554" ss:Pattern="Solid"/></Style><Style ss:ID="Income"><Font ss:Color="#047857" ss:Bold="1"/><NumberFormat ss:Format="&quot;Rp&quot; #,##0.00"/></Style><Style ss:ID="Expense"><Font ss:Color="#B91C1C" ss:Bold="1"/><NumberFormat ss:Format="&quot;Rp&quot; #,##0.00"/></Style><Style ss:ID="Total"><Font ss:Bold="1"/><Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/><NumberFormat ss:Format="&quot;Rp&quot; #,##0.00"/></Style></Styles><Worksheet ss:Name="Ringkasan"><Table>${summaryRows}</Table></Worksheet><Worksheet ss:Name="Rincian Transaksi"><Table>${detailRows}</Table></Worksheet></Workbook>`;
+        const blob = new Blob(["\uFEFF", xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `laporan-kasflow-${new Date().toISOString().slice(0, 10)}.xls`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast("Laporan Excel berhasil disiapkan.");
     }
 
     function exportCSV(rows) {
@@ -1641,6 +1861,8 @@
             <input type="file" id="ocr-input" accept="image/*" capture="environment" hidden>
             <div class="ocr-progress" id="ocr-progress" hidden><span></span></div>
             <div id="ocr-status" class="ocr-status" aria-live="polite">Belum ada nota yang dipindai.</div>
+            <button type="button" class="btn btn-light btn-sm" id="ocr-history" style="margin-top:9px"><i class="bi bi-clock-history"></i> Riwayat hasil scan</button>
+            <div id="ocr-history-list" class="ocr-history-list" hidden></div>
             <details class="ocr-details" id="ocr-details" hidden>
               <summary>Lihat teks hasil pembacaan</summary>
               <pre id="ocr-raw-text"></pre>
@@ -2072,6 +2294,15 @@
         m.querySelector("#scan-receipt").addEventListener("click", () =>
             ocrInput.click(),
         );
+        m.querySelector("#ocr-history").addEventListener("click", async () => {
+            const list = m.querySelector("#ocr-history-list");
+            list.hidden = false;
+            list.innerHTML = '<div class="hint">Memuat riwayat...</div>';
+            try {
+                const history = getData(await api('/ocr/history')) || [];
+                list.innerHTML = history.length ? history.map(item => `<div class="ocr-history-row"><strong>${money(item.amount)}</strong><span>${esc(item.merchant || 'Nama toko tidak terbaca')}</span><small>${new Date(item.created_at).toLocaleString('id-ID')}</small></div>`).join('') : '<div class="hint">Belum ada riwayat scan.</div>';
+            } catch (error) { list.innerHTML = `<div class="hint">${esc(error.message)}</div>`; }
+        });
         ocrInput.addEventListener("change", async () => {
             const file = ocrInput.files?.[0];
             if (file) await runReceiptOcr(file);
@@ -2328,6 +2559,35 @@
         };
     }
 
+    async function deleteTransactionsBulk(ids) {
+        confirmDelete({
+            title: "Hapus banyak transaksi?",
+            message: `Kamu akan menghapus ${ids.length} transaksi sekaligus.`,
+            detail: "Transaksi dan bukti yang terlampir akan ikut dihapus. Tindakan ini tidak dapat dibatalkan.",
+            confirmLabel: `Hapus ${ids.length} transaksi`,
+            onConfirm: async () => {
+                const result = getData(await api('/transactions/bulk', { method: 'DELETE', body: JSON.stringify({ ids }) }));
+                toast(`${result?.deleted_count ?? ids.length} transaksi berhasil dihapus.`);
+                await refreshCurrent();
+            },
+        });
+    }
+
+    async function deleteUser(id) {
+        const user = state.users.find(u => String(u.id) === String(id));
+        if (!user) return;
+        confirmDelete({
+            title: "Hapus akun pengguna?",
+            message: `Yakin ingin menghapus akun ${esc(user.name)}?`,
+            detail: "Akun yang masih memiliki riwayat transaksi atau bukti transaksi tidak dapat dihapus. Nonaktifkan akun tersebut jika ingin mencabut aksesnya.",
+            onConfirm: async () => {
+                await api(`/users/${id}`, { method: 'DELETE' });
+                toast('Akun pengguna berhasil dihapus.');
+                await refreshCurrent();
+            },
+        });
+    }
+
     async function deleteTransaction(id) {
         const t = state.transactions.find((x) => String(x.id) === String(id));
 
@@ -2580,29 +2840,34 @@
     }
 
     async function start() {
-        if (!state.token || !state.user) {
-            loginView();
-            return;
-        }
-
+        showKasFlowLoader("wallet", "Menyiapkan KasFlow...");
         try {
-            const me = getData(await api("/user"));
+            if (!state.token || !state.user) {
+                loginView();
+                return;
+            }
 
-            state.user = me;
+            try {
+                const me = getData(await api("/user"));
 
-            localStorage.setItem("kasflow_user", JSON.stringify(me));
+                state.user = me;
 
-            const hash = location.hash.replace("#", "");
+                localStorage.setItem("kasflow_user", JSON.stringify(me));
 
-            state.page = navItems().some((x) => x[0] === hash)
-                ? hash
-                : "dashboard";
+                const hash = location.hash.replace("#", "");
 
-            await renderShell();
+                state.page = navItems().some((x) => x[0] === hash)
+                    ? hash
+                    : "dashboard";
 
-            startAutoUpdate();
-        } catch (e) {
-            logout(false);
+                await renderShell();
+
+                startAutoUpdate();
+            } catch (e) {
+                logout(false);
+            }
+        } finally {
+            hideKasFlowLoader(true);
         }
     }
 

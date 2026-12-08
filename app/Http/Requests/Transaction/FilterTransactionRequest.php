@@ -32,6 +32,7 @@ class FilterTransactionRequest extends FormRequest
             'q' => ['nullable', 'string', 'max:120'],
             'sort' => ['nullable', Rule::in(['newest', 'oldest', 'amount_high', 'amount_low'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'period' => ['nullable', Rule::in(['day', 'month', 'year'])],
         ];
     }
 

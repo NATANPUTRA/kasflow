@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CategoryController extends Controller
 {
@@ -51,6 +52,8 @@ class CategoryController extends Controller
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
+        DB::table('audit_logs')->insert(['user_id' => $request->user()->id, 'action' => 'category.created', 'subject_type' => 'category', 'subject_id' => $category->id, 'description' => 'Membuat kategori ' . $category->name, 'new_values' => json_encode($category->only(['name', 'type', 'description', 'is_active'])), 'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now()]);
+
         return $this->successResponse(
             data: new CategoryResource($category),
             message: 'Kategori berhasil ditambahkan.',
@@ -75,6 +78,7 @@ class CategoryController extends Controller
     public function update(UpdateCategoryRequest $request, Category $category): JsonResponse
     {
         $validated = $request->validated();
+        $oldValues = $category->only(['name', 'type', 'description', 'is_active']);
 
         if (
             array_key_exists('type', $validated) &&
@@ -90,6 +94,8 @@ class CategoryController extends Controller
         $category->update(
             collect($validated)->only(['name', 'type', 'description', 'is_active'])->all()
         );
+
+        DB::table('audit_logs')->insert(['user_id' => $request->user()->id, 'action' => 'category.updated', 'subject_type' => 'category', 'subject_id' => $category->id, 'description' => 'Memperbarui kategori ' . $category->name, 'old_values' => json_encode($oldValues), 'new_values' => json_encode($category->fresh()->only(['name', 'type', 'description', 'is_active'])), 'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now()]);
 
         return $this->successResponse(
             data: new CategoryResource($category->fresh()),
@@ -109,7 +115,9 @@ class CategoryController extends Controller
             );
         }
 
+        $oldValues = $category->only(['name', 'type', 'description', 'is_active']);
         $category->delete();
+        DB::table('audit_logs')->insert(['user_id' => request()->user()->id, 'action' => 'category.deleted', 'subject_type' => 'category', 'subject_id' => $category->id, 'description' => 'Menghapus kategori ' . $category->name, 'old_values' => json_encode($oldValues), 'ip_address' => request()->ip(), 'created_at' => now(), 'updated_at' => now()]);
 
         return $this->successResponse(
             data: null,

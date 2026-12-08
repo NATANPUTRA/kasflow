@@ -13,6 +13,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class TransactionController extends Controller
 {
@@ -82,6 +83,28 @@ class TransactionController extends Controller
             'transaction_date' => $validated['transaction_date'],
         ]);
 
+        DB::table('audit_logs')->insert([
+            'user_id' => $request->user()->id,
+            'action' => 'transaction.created',
+            'subject_type' => 'transaction',
+            'subject_id' => $transaction->id,
+            'description' => 'Membuat transaksi ' . $transaction->type . ' sebesar Rp' . number_format((float) $transaction->amount, 0, ',', '.'),
+            'new_values' => json_encode($transaction->only(['type', 'amount', 'description', 'transaction_date', 'category_id'])),
+            'ip_address' => $request->ip(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('users')->where('role', 'admin')->where('is_active', true)->pluck('id')->each(function ($adminId) use ($transaction, $request) {
+            if ($adminId === $request->user()->id) return;
+            DB::table('app_notifications')->insert([
+                'user_id' => $adminId,
+                'title' => ($transaction->type === 'expense' && (float) $transaction->amount >= 5000000) ? 'Peringatan pengeluaran besar' : 'Transaksi baru dicatat',
+                'message' => $request->user()->name . ' mencatat transaksi sebesar Rp' . number_format((float) $transaction->amount, 0, ',', '.'),
+                'kind' => $transaction->type,
+                'target_url' => '#transactions',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
         return $this->successResponse(
             data: new TransactionResource($transaction),
             message: 'Transaksi berhasil dicatat.',
@@ -112,6 +135,7 @@ class TransactionController extends Controller
         Gate::authorize('update', $transaction);
 
         $validated = $request->validated();
+        $oldValues = $transaction->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received']);
 
         $updates = collect($validated)
             ->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received'])
@@ -130,6 +154,13 @@ class TransactionController extends Controller
         }
 
         $transaction->update($updates);
+        DB::table('audit_logs')->insert([
+            'user_id' => $request->user()->id, 'action' => 'transaction.updated',
+            'subject_type' => 'transaction', 'subject_id' => $transaction->id,
+            'description' => 'Memperbarui transaksi #' . $transaction->id,
+            'old_values' => json_encode($oldValues), 'new_values' => json_encode($transaction->fresh()->only(array_keys($oldValues))),
+            'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         return $this->successResponse(
             data: new TransactionResource($transaction->fresh()),
@@ -140,13 +171,55 @@ class TransactionController extends Controller
     /**
      * Remove the specified transaction and clean up its physical proof files (admin only).
      */
+    public function bulkDestroy(\Illuminate\Http\Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['required', 'integer', 'distinct', 'exists:transactions,id'],
+        ]);
+
+        $actor = $request->user();
+        $transactions = Transaction::with('proofs')->whereIn('id', $validated['ids'])->get();
+        $proofPaths = [];
+
+        DB::transaction(function () use ($transactions, $actor, $request, &$proofPaths) {
+            foreach ($transactions as $transaction) {
+                $proofPaths = array_merge($proofPaths, $transaction->proofs->pluck('file_path')->all());
+                DB::table('audit_logs')->insert([
+                    'user_id' => $actor->id, 'action' => 'transaction.deleted',
+                    'subject_type' => 'transaction', 'subject_id' => $transaction->id,
+                    'description' => 'Menghapus transaksi #' . $transaction->id . ' melalui hapus massal',
+                    'old_values' => json_encode($transaction->only(['user_id', 'category_id', 'type', 'amount', 'description', 'transaction_date'])),
+                    'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                $transaction->delete();
+            }
+        });
+
+        if ($proofPaths !== []) Storage::disk('local')->delete($proofPaths);
+
+        return $this->successResponse(
+            data: ['deleted_count' => $transactions->count()],
+            message: $transactions->count() . ' transaksi berhasil dihapus.'
+        );
+    }
+
     public function destroy(Transaction $transaction): JsonResponse
     {
         Gate::authorize('delete', $transaction);
+        $actor = request()->user();
+        $oldValues = $transaction->only(['category_id', 'type', 'amount', 'description', 'transaction_date']);
 
         $proofPaths = $transaction->proofs()->pluck('file_path')->all();
 
         $transaction->delete();
+        DB::table('audit_logs')->insert([
+            'user_id' => $actor?->id, 'action' => 'transaction.deleted',
+            'subject_type' => 'transaction', 'subject_id' => $transaction->id,
+            'description' => 'Menghapus transaksi #' . $transaction->id,
+            'old_values' => json_encode($oldValues), 'ip_address' => request()->ip(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         if ($proofPaths !== []) {
             Storage::disk('local')->delete($proofPaths);

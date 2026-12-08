@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ReceiptOcrController extends Controller
@@ -174,6 +175,16 @@ PROMPT;
             $confidence = is_numeric($parsed['confidence'] ?? null)
                 ? max(0, min(1, (float) $parsed['confidence']))
                 : 0;
+
+            DB::table('receipt_scans')->insert([
+                'user_id' => $request->user()->id,
+                'amount' => $amount,
+                'merchant' => is_string($parsed['merchant'] ?? null) ? Str::limit($parsed['merchant'], 255, '') : null,
+                'receipt_date' => is_string($parsed['date'] ?? null) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $parsed['date'], $dateParts) && checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1]) ? $parsed['date'] : null,
+                'confidence' => $confidence,
+                'provider' => 'gemini',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
 
             return response()->json([
                 'success' => true,

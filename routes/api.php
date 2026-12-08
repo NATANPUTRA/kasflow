@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ReportController;
@@ -20,6 +21,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // AI receipt OCR (authenticated users only)
     Route::post('/ocr/receipt', [ReceiptOcrController::class, 'analyze']);
+    Route::get('/ocr/history', [ActivityController::class, 'receiptHistory']);
+    Route::get('/notifications', [ActivityController::class, 'notifications']);
+    Route::post('/notifications/read-all', [ActivityController::class, 'readAll']);
+    Route::post('/notifications/{id}/read', [ActivityController::class, 'readNotification']);
 
     // Dashboard (scoped by role)
     Route::get('/dashboard', [DashboardController::class, 'index']);
@@ -45,9 +50,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::match(['put', 'patch'], '/categories/{category}', [CategoryController::class, 'update']);
         Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
 
+        Route::delete('/transactions/bulk', [TransactionController::class, 'bulkDestroy']);
         Route::match(['put', 'patch'], '/transactions/{transaction}', [TransactionController::class, 'update']);
         Route::delete('/transactions/{transaction}', [TransactionController::class, 'destroy']);
 
         Route::get('/reports', [ReportController::class, 'index']);
+        Route::get('/user-performance', [DashboardController::class, 'userPerformance']);
+        Route::get('/audit-logs', [ActivityController::class, 'auditLogs']);
     });
 });
