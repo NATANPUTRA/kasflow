@@ -581,6 +581,11 @@
               })}
             </span>
 
+            <button class="icon-btn notification-shortcut" id="notification-shortcut"
+              data-page="notifications" title="Buka notifikasi" aria-label="Buka notifikasi">
+              <i class="bi bi-bell"></i><span class="notification-badge" id="notification-badge" hidden>0</span>
+            </button>
+
             <button class="icon-btn" id="theme-toggle"
               title="Aktifkan mode gelap" aria-label="Ganti tema">
               <i class="bi bi-moon-stars"></i>
@@ -603,6 +608,14 @@
           </div>
         </section>
       </main>
+
+      <nav class="mobile-bottom-nav" aria-label="Navigasi utama">
+        ${(isAdmin()
+            ? [["dashboard", "grid-1x2", "Home"], ["transactions", "arrow-left-right", "Transaksi"], ["reports", "bar-chart-line", "Laporan"], ["notifications", "bell", "Notifikasi"]]
+            : [["dashboard", "grid-1x2", "Home"], ["transactions", "arrow-left-right", "Transaksi"], ["notifications", "bell", "Notifikasi"]])
+            .map(([id, icon, label]) => `<a href="#${id}" data-page="${id}" class="${state.page === id ? "active" : ""}"><i class="bi bi-${icon}"></i><span>${label}</span>${id === "notifications" ? '<b class="mobile-notification-badge" id="mobile-notification-badge" hidden>0</b>' : ""}</a>`)
+            .join("")}
+      </nav>
     </div>`;
     }
 
@@ -629,10 +642,28 @@
         await renderPage();
     }
 
+    async function updateNotificationBadge() {
+        try {
+            const response = await api("/notifications");
+            const items = getData(response) || [];
+            const unread = items.filter((item) => !item.read_at).length;
+            ["notification-badge", "mobile-notification-badge"].forEach((id) => {
+                const badge = document.getElementById(id);
+                if (!badge) return;
+                badge.textContent = unread > 99 ? "99+" : String(unread);
+                badge.hidden = unread === 0;
+            });
+        } catch (error) {
+            // Badge bersifat tambahan; kegagalan memuatnya tidak mengganggu navigasi.
+        }
+    }
+
     function bindShell() {
         document.querySelectorAll("[data-page]").forEach((a) => {
             a.addEventListener("click", (e) => {
                 e.preventDefault();
+                document.getElementById("sidebar")?.classList.remove("open");
+                document.getElementById("overlay")?.classList.remove("show");
                 go(a.dataset.page);
             });
         });
@@ -645,6 +676,7 @@
             .getElementById("theme-toggle")
             ?.addEventListener("click", toggleTheme);
         applyTheme(localStorage.getItem("kasflow_theme") || "light");
+        updateNotificationBadge();
 
         document.getElementById("menu-btn")?.addEventListener("click", () => {
             document.getElementById("sidebar").classList.add("open");
@@ -716,13 +748,18 @@
     }
 
     async function loadDashboard() {
-        const requests = [api("/dashboard"), api("/transactions?per_page=6")];
+        const requests = [
+            api("/dashboard"),
+            api("/transactions?per_page=6"),
+            api("/transactions?per_page=100"),
+        ];
         if (isAdmin()) requests.push(api("/user-performance"));
         const results = await Promise.all(requests);
 
         state.dashboard = getData(results[0]);
         state.transactions = getData(results[1]) || [];
-        state.userPerformance = isAdmin() ? getData(results[2]) : null;
+        state.analyticsTransactions = getData(results[2]) || [];
+        state.userPerformance = isAdmin() ? getData(results[3]) : null;
     }
 
     function dashboardPage(root) {
@@ -793,7 +830,7 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">Aktivitas transaksi</div>
-                <div class="panel-sub">Ringkasan transaksi terbaru</div>
+                <div class="panel-sub">Perbandingan pemasukan dan pengeluaran · 6 bulan terakhir</div>
               </div>
 
               <div class="legend">
@@ -803,7 +840,7 @@
             </div>
 
             <div class="chart-wrap" id="chart-area">
-              ${chartMarkup(state.transactions)}
+              ${chartMarkup(state.analyticsTransactions || state.transactions)}
             </div>
           </div>
 
@@ -961,11 +998,15 @@
             <div class="bar-pair">
               <div class="bar income"
                 style="height:${Math.max(2, (m.income / max) * 100)}%"
-                title="${money(m.income)}"></div>
+                title="${m.label} · Pemasukan: ${money(m.income)}"
+                aria-label="${m.label}, pemasukan ${money(m.income)}"
+                tabindex="0"></div>
 
               <div class="bar expense"
                 style="height:${Math.max(2, (m.expense / max) * 100)}%"
-                title="${money(m.expense)}"></div>
+                title="${m.label} · Pengeluaran: ${money(m.expense)}"
+                aria-label="${m.label}, pengeluaran ${money(m.expense)}"
+                tabindex="0"></div>
             </div>
 
             <span class="bar-label">${m.label}</span>
@@ -1421,8 +1462,8 @@
         const items = getData(response) || [];
         root.innerHTML = `<div class="welcome"><div><h1>Pusat notifikasi</h1><p>Informasi transaksi dan aktivitas terbaru.</p></div><button class="btn btn-light" id="read-all-notifications"><i class="bi bi-check2-all"></i> Tandai semua dibaca</button></div>
         <div class="activity-list">${items.length ? items.map(n => `<article class="activity-item ${n.read_at ? '' : 'unread'}"><span class="activity-icon"><i class="bi bi-${n.kind === 'expense' ? 'arrow-up-right' : n.kind === 'income' ? 'arrow-down-left' : 'bell'}"></i></span><div class="activity-copy"><strong>${esc(n.title)}</strong><p>${esc(n.message)}</p><small>${new Date(n.created_at).toLocaleString('id-ID')}</small></div>${n.read_at ? '<span class="read-label">Dibaca</span>' : `<button class="btn btn-light btn-sm" data-read-notification="${n.id}">Tandai dibaca</button>`}</article>`).join('') : '<div class="empty-state"><i class="bi bi-bell-slash"></i><strong>Belum ada notifikasi</strong><p>Aktivitas penting akan muncul di sini.</p></div>'}</div>`;
-        document.getElementById('read-all-notifications')?.addEventListener('click', async () => { await api('/notifications/read-all', {method:'POST'}); notificationsPage(root); });
-        root.querySelectorAll('[data-read-notification]').forEach(btn => btn.addEventListener('click', async () => { await api(`/notifications/${btn.dataset.readNotification}/read`, {method:'POST'}); notificationsPage(root); }));
+        document.getElementById('read-all-notifications')?.addEventListener('click', async () => { await api('/notifications/read-all', {method:'POST'}); await notificationsPage(root); updateNotificationBadge(); });
+        root.querySelectorAll('[data-read-notification]').forEach(btn => btn.addEventListener('click', async () => { await api(`/notifications/${btn.dataset.readNotification}/read`, {method:'POST'}); await notificationsPage(root); updateNotificationBadge(); }));
     }
 
     async function activityPage(root) {

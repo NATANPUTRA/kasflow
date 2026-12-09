@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- Main CSS -->
-    <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/webapp.css') }}?v=8">
 
     @stack('styles')
 </head>
