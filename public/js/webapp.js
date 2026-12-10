@@ -417,7 +417,7 @@
           <h1>Atur keuangan dengan mudah dan praktis.</h1>
           <p>Catat pemasukan, pengeluaran, dan bukti transaksi dalam satu sistem yang mudah digunakan.</p>
         </div>
-        <small>Â© ${new Date().getFullYear()} KasFlow Â· Sistem Keuangan </small>
+        <small>© ${new Date().getFullYear()} KasFlow · Sistem Keuangan </small>
       </section>
 
       <section class="login-form-side">
@@ -784,7 +784,7 @@
             root.innerHTML = `
         <div class="welcome">
           <div>
-            <h1>Halo, ${esc(state.user?.name?.split(" ")[0] || "Pengguna")}! ðŸ‘‹</h1>
+            <h1>Halo, ${esc(state.user?.name?.split(" ")[0] || "Pengguna")}! 👋</h1>
             <p>Berikut ringkasan keuangan ${isAdmin() ? "perusahaan" : "akun"} saat ini.</p>
           </div>
           <button class="btn btn-primary" id="quick-add">
@@ -837,7 +837,7 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">Aktivitas transaksi</div>
-                <div class="panel-sub">Perbandingan pemasukan dan pengeluaran Â· 6 bulan terakhir</div>
+                <div class="panel-sub">Perbandingan pemasukan dan pengeluaran · 6 bulan terakhir</div>
               </div>
 
               <div class="legend">
@@ -1005,13 +1005,13 @@
             <div class="bar-pair">
               <div class="bar income"
                 style="height:${Math.max(2, (m.income / max) * 100)}%"
-                title="${m.label} Â· Pemasukan: ${money(m.income)}"
+                title="${m.label} · Pemasukan: ${money(m.income)}"
                 aria-label="${m.label}, pemasukan ${money(m.income)}"
                 tabindex="0"></div>
 
               <div class="bar expense"
                 style="height:${Math.max(2, (m.expense / max) * 100)}%"
-                title="${m.label} Â· Pengeluaran: ${money(m.expense)}"
+                title="${m.label} · Pengeluaran: ${money(m.expense)}"
                 aria-label="${m.label}, pengeluaran ${money(m.expense)}"
                 tabindex="0"></div>
             </div>
@@ -1103,7 +1103,7 @@
         </div>
         ${transactionTable(state.transactions, true)}
         <div class="pagination transaction-pagination">
-          <span>Menampilkan ${state.transactions.length ? (state.meta.current_page - 1) * state.meta.per_page + 1 : 0}â€“${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
+          <span>Menampilkan ${state.transactions.length ? (state.meta.current_page - 1) * state.meta.per_page + 1 : 0}–${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
           <div><button id="prev-page" ${!state.meta || state.meta.current_page <= 1 ? "disabled" : ""}>Sebelumnya</button><span>Halaman ${state.meta?.current_page || 1} / ${state.meta?.last_page || 1}</span><button id="next-page" ${!state.meta || state.meta.current_page >= state.meta.last_page ? "disabled" : ""}>Selanjutnya</button></div>
         </div>
       </div>`;
@@ -1200,7 +1200,7 @@
         <td class="transaction-description"><strong>${esc(t.description || "-")}</strong></td>
         ${isAdmin() ? `<td>${esc(t.user?.name || t.user_name || "-")}</td>` : ""}
         <td>${esc(t.category?.name || t.category_name || "-")}</td>
-        <td class="${t.type === "income" ? "amount-income" : "amount-expense"}"><strong>${t.type === "income" ? "+" : "âˆ’"} ${money(t.amount)}</strong></td>
+        <td class="${t.type === "income" ? "amount-income" : "amount-expense"}"><strong>${t.type === "income" ? "+" : "-"} ${money(t.amount)}</strong></td>
         <td>${t.cash_received !== null && t.cash_received !== undefined ? money(t.cash_received) : '<span class="muted-cell">-</span>'}</td>
         <td>${t.change_amount !== null && t.change_amount !== undefined ? `<strong class="amount-income">${money(t.change_amount)}</strong>` : '<span class="muted-cell">-</span>'}</td>
         <td>${Number(t.proofs_count || t.proofs?.length || 0) > 0 || t.has_proof ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat</button>` : '<span class="muted-cell">Belum ada</span>'}</td>
@@ -1225,7 +1225,19 @@
         <div class="detail-field"><small>Uang dibayarkan / diterima</small><strong>${t.cash_received != null ? money(t.cash_received) : "-"}</strong></div>
         <div class="detail-field"><small>Kembalian</small><strong class="amount-income">${t.change_amount != null ? money(t.change_amount) : "-"}</strong></div>
         <div class="detail-field detail-full"><small>Keterangan</small><strong>${esc(t.description || "-")}</strong></div>
-        ${Array.isArray(t.items) && t.items.length ? `<div class="detail-field detail-full"><small>Rincian item</small><div class="transaction-items-detail">${t.items.map((item) => `<div><span>${esc(item.name)} Ã— ${esc(item.quantity)}</span><strong>${item.subtotal != null ? money(item.subtotal) : item.unit_price != null ? money(Number(item.unit_price) * Number(item.quantity)) : "-"}</strong></div>`).join("")}</div></div>` : ""}
+        ${Array.isArray(t.items) && t.items.length ? `<div class="detail-field detail-full"><small>Rincian item</small><div class="transaction-items-detail">${t.items.map((item) => {
+    const quantity = Number(String(item.quantity ?? 1).trim().replace(",", "."));
+    const displayQuantity = Number.isFinite(quantity) ? String(quantity) : "1";
+
+    return `<div>
+        <span>${esc(item.name)} × ${esc(displayQuantity)}</span>
+        <strong>${item.subtotal != null
+            ? money(item.subtotal)
+            : item.unit_price != null
+                ? money(Number(item.unit_price) * (Number.isFinite(quantity) ? quantity : 1))
+                : "-"}</strong>
+    </div>`;
+}).join("")}</div></div>` : ""}
         <div class="detail-field detail-full"><small>Bukti transaksi</small><strong>${proofCount ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat bukti (${proofCount})</button>` : "Belum ada bukti"}</strong></div>
         <div class="detail-field detail-full"><small>Terakhir diperbarui</small><strong>${t.updated_at ? new Date(t.updated_at).toLocaleString("id-ID") : "-"}</strong></div>
       </div>`;
@@ -1697,7 +1709,7 @@
             ]))
         ].join("");
         const summaryRows = [
-            row([cell("KASFLOW â€” LAPORAN KEUANGAN", "String", "Title")]),
+            row([cell("KASFLOW — LAPORAN KEUANGAN", "String", "Title")]),
             row([cell("Dibuat pada"), cell(new Date().toLocaleString("id-ID"))]),
             row([cell("Tanggal mulai"), cell(filters?.start_date || "Semua tanggal")]),
             row([cell("Tanggal akhir"), cell(filters?.end_date || "Semua tanggal")]),
@@ -2030,6 +2042,23 @@
         const itemEmpty = m.querySelector("#receipt-items-empty");
         const itemTotalDisplay = m.querySelector("#receipt-items-total");
 
+        function normalizeReceiptQuantity(value) {
+            if (value === null || value === undefined || value === "") return 1;
+
+            let quantity = Number(String(value).trim().replace(",", "."));
+            if (!Number.isFinite(quantity) || quantity <= 0) return 1;
+
+            // Pada nota Indonesia, hasil OCR kadang mengubah "1.000" menjadi 1000.
+            // Kuantitas bulat kelipatan 1.000 dikoreksi menjadi satuan desimal.
+            // Contoh: 1000 -> 1, 2000 -> 2.
+            if (Number.isInteger(quantity) && quantity >= 1000 && quantity <= 100000
+                && quantity % 1000 === 0) {
+                quantity = quantity / 1000;
+            }
+
+            return quantity;
+        }
+
         function itemNumber(value) {
             const parsed = Number(String(value ?? "").replace(/[^0-9.]/g, ""));
             return Number.isFinite(parsed) ? parsed : 0;
@@ -2048,7 +2077,7 @@
                   <input class="field" data-item-field="name" value="${esc(item.name)}" maxlength="180" placeholder="Nama barang">
                 </div>
                 <div class="receipt-item-grid">
-                  <div><label>Qty</label><input class="field" data-item-field="quantity" type="number" min="0.001" step="0.001" value="${esc(item.quantity)}"></div>
+                  <div><label>Qty</label><input class="field" data-item-field="quantity" type="number" min="0.001" step="0.001" value="${esc(normalizeReceiptQuantity(item.quantity))}"></div>
                   <div><label>Harga satuan</label><input class="field" data-item-field="unit_price" inputmode="numeric" value="${esc(item.unit_price === "" ? "" : formatAmount(item.unit_price))}" placeholder="Opsional"></div>
                   <div><label>Subtotal</label><input class="field" data-item-field="subtotal" inputmode="numeric" value="${esc(item.subtotal === "" ? "" : formatAmount(item.subtotal))}" placeholder="Opsional"></div>
                   <button type="button" class="btn btn-danger btn-sm receipt-item-remove" data-remove-item="${index}" aria-label="Hapus item"><i class="bi bi-trash"></i></button>
@@ -2074,7 +2103,7 @@
         function setReceiptItems(items) {
             receiptItems = (Array.isArray(items) ? items : []).filter((item) => item && String(item.name || "").trim()).map((item) => ({
                 name: String(item.name || "").trim(),
-                quantity: Number(item.quantity || 1),
+                quantity: normalizeReceiptQuantity(item.quantity),
                 unit_price: item.unit_price === null || item.unit_price === undefined ? "" : String(item.unit_price),
                 subtotal: item.subtotal === null || item.subtotal === undefined ? "" : String(item.subtotal),
             }));
@@ -2092,11 +2121,13 @@
                 const formatted = formatAmount(event.target.value);
                 event.target.value = formatted;
                 receiptItems[index][field] = formatted;
+            } else if (field === "quantity") {
+                receiptItems[index][field] = event.target.value;
             } else {
                 receiptItems[index][field] = event.target.value;
             }
             if (field === "quantity" || field === "unit_price") {
-                const quantity = itemNumber(receiptItems[index].quantity);
+                const quantity = normalizeReceiptQuantity(receiptItems[index].quantity);
                 const unitPrice = itemMoney(receiptItems[index].unit_price);
                 if (receiptItems[index].unit_price !== "") receiptItems[index].subtotal = formatAmount(Math.round(quantity * unitPrice));
                 const subtotalInput = row.querySelector('[data-item-field="subtotal"]');
@@ -2672,7 +2703,7 @@
                 description: fd.get("description"),
                 items: receiptItems.filter((item) => String(item.name || "").trim()).map((item) => ({
                     name: String(item.name).trim(),
-                    quantity: Number(item.quantity || 1),
+                    quantity: normalizeReceiptQuantity(item.quantity),
                     unit_price: item.unit_price === "" ? null : itemMoney(item.unit_price),
                     subtotal: item.subtotal === "" ? null : itemMoney(item.subtotal),
                 })),
@@ -2812,7 +2843,7 @@
             title: "Hapus transaksi?",
             message: "Apakah kamu yakin ingin menghapus transaksi ini?",
             detail: t
-                ? `${esc(t.description || "-")} Â· ${money(t.amount)}`
+                ? `${esc(t.description || "-")} · ${money(t.amount)}`
                 : "",
             onConfirm: async () => {
                 await api(`/transactions/${id}`, { method: "DELETE" });
