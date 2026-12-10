@@ -36,6 +36,11 @@ class UpdateTransactionRequest extends FormRequest
             'cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
             'description' => ['sometimes', 'required', 'string'],
             'transaction_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d'],
+            'items' => ['sometimes', 'array', 'max:100'],
+            'items.*.name' => ['required', 'string', 'max:180'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'items.*.subtotal' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
         ];
     }
 

@@ -35,6 +35,13 @@ class TransactionResource extends JsonResource
             ]),
             'proofs_count' => $this->whenCounted('proofs'),
             'proofs' => TransactionProofResource::collection($this->whenLoaded('proofs')),
+            'items' => $this->whenLoaded('items', fn () => $this->items->map(fn ($item) => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'quantity' => (string) $item->quantity,
+                'unit_price' => $item->unit_price !== null ? (string) $item->unit_price : null,
+                'subtotal' => $item->subtotal !== null ? (string) $item->subtotal : null,
+            ])),
             'created_at' => $this->created_at?->toIso8601ZuluString(),
             'updated_at' => $this->updated_at?->toIso8601ZuluString(),
         ];

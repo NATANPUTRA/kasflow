@@ -33,36 +33,51 @@ class ReceiptOcrController extends Controller
         $imageData = base64_encode(file_get_contents($file->getRealPath()));
 
         $prompt = <<<'PROMPT'
-Kamu adalah sistem OCR khusus untuk membaca nota belanja Indonesia.
+Kamu adalah sistem OCR nota belanja Indonesia yang harus mengekstrak data transaksi secara teliti.
 
-TUGAS:
-1. Baca seluruh tulisan yang terlihat pada gambar.
+TUGAS UTAMA:
+1. Baca seluruh tulisan yang terlihat pada nota.
 2. Salin teks nota ke raw_text selengkap mungkin.
-3. Identifikasi nama toko.
-4. Identifikasi tanggal transaksi.
-5. Cari nominal TOTAL BELANJA atau TOTAL BAYAR.
+3. Identifikasi nama toko dan tanggal transaksi jika terlihat.
+4. Identifikasi TOTAL BELANJA / TOTAL BAYAR / GRAND TOTAL.
+5. Baca SETIAP BARIS ITEM BARANG yang tercetak pada nota, bukan hanya totalnya.
 
-ATURAN NOMINAL:
-- Jangan mengambil nomor telepon.
-- Jangan mengambil nomor transaksi.
-- Jangan mengambil DPP atau PPN.
-- Jangan mengambil diskon.
-- Jangan mengambil uang tunai atau kembalian.
+EKSTRAKSI ITEM (WAJIB JIKA BARANG TERLIHAT):
+- Untuk setiap baris barang, ambil nama barang, quantity/jumlah, harga satuan, dan subtotal baris.
+- Jangan gabungkan beberapa barang menjadi satu item.
+- Abaikan baris pembayaran, uang tunai, kembalian, nomor transaksi, nomor telepon, pajak, diskon, dan total sebagai item barang.
+- Jika nama barang terbaca tetapi quantity atau harga tidak jelas, tetap kembalikan item tersebut; gunakan null untuk angka yang tidak terbaca.
+- Jangan mengarang nama barang, jumlah, harga, atau subtotal.
+- Jika quantity tidak dicetak tetapi item jelas berupa satu barang, quantity boleh 1.
+- Angka rupiah dikembalikan sebagai angka bulat tanpa titik/koma.
+- Quantity harus berupa angka JSON, bukan string berformat ribuan. Quantity 1.000 berarti 1 (satu) dengan tiga angka desimal, bukan 1000.
+- Jangan pernah memindahkan angka harga/subtotal ke quantity. Jika quantity tidak jelas, gunakan null.
+- Pastikan subtotal sesuai yang tercetak. Jangan menghitung ulang atau mengubah nilai cetak hanya untuk membuat total cocok.
+- Jika tidak ada baris barang yang terlihat, kembalikan items sebagai array kosong.
+
+ATURAN NOMINAL TOTAL:
+- Jangan mengambil nomor telepon, nomor transaksi, DPP/PPN, diskon, uang tunai, atau kembalian sebagai total.
 - Utamakan TOTAL BELANJA, TOTAL BAYAR, atau GRAND TOTAL.
-- Jika nominal tidak terbaca, gunakan null.
-- Jangan menebak nominal.
+- Jika nominal total tidak terbaca, gunakan null. Jangan menebak.
 
-KEMBALIKAN JSON:
+FORMAT JSON WAJIB (tanpa markdown/code fence):
 {
   "amount": 30200,
-  "merchant": "Nama toko",
-  "date": "2026-12-07",
+  "merchant": "Nama toko atau null",
+  "date": "2026-12-07 atau null",
   "confidence": 0.95,
-  "raw_text": "Seluruh teks nota yang berhasil dibaca"
+  "raw_text": "Seluruh teks nota yang berhasil dibaca",
+  "items": [
+    {
+      "name": "Nama barang",
+      "quantity": 2,
+      "unit_price": 15000,
+      "subtotal": 30000
+    }
+  ]
 }
 
-amount harus berupa angka Rupiah tanpa titik atau koma.
-raw_text wajib berisi teks hasil pembacaan, bukan string kosong jika tulisan terlihat.
+amount, unit_price, dan subtotal harus angka Rupiah tanpa pemisah ribuan atau null jika tidak terbaca. Items harus memuat semua baris barang yang terbaca. Raw_text jangan dikosongkan jika ada tulisan pada gambar.
 PROMPT;
 
         try {
@@ -88,7 +103,7 @@ PROMPT;
                         ]],
                         'generationConfig' => [
                             'temperature' => 0,
-                            'maxOutputTokens' => 700,
+                            'maxOutputTokens' => 4096,
                             'responseMimeType' => 'application/json',
                         ],
                     ]);
@@ -176,6 +191,66 @@ PROMPT;
                 ? max(0, min(1, (float) $parsed['confidence']))
                 : 0;
 
+            // Harga memakai format rupiah Indonesia (15.000 => 15000),
+            // sedangkan quantity diperlakukan sebagai angka desimal (1.000 => 1).
+            $parseReceiptMoney = static function ($value) {
+                if ($value === null || $value === '' || ! is_scalar($value)) return null;
+                if (is_numeric($value)) return (float) $value;
+                $value = preg_replace('/[^0-9-]/', '', trim((string) $value));
+                return $value !== '' && is_numeric($value) ? (float) $value : null;
+            };
+
+            $parseReceiptQuantity = static function ($value) {
+                if ($value === null || $value === '' || ! is_scalar($value)) return null;
+                if (is_numeric($value)) return (float) $value;
+
+                $value = trim((string) $value);
+                $value = preg_replace('/[^0-9,.-]/', '', $value);
+                if ($value === '') return null;
+
+                // Quantity adalah angka desimal; jangan menghapus titik pada "1.000"
+                // karena itu akan mengubah satu unit menjadi seribu unit.
+                if (str_contains($value, ',') && str_contains($value, '.')) {
+                    $lastComma = strrpos($value, ',');
+                    $lastDot = strrpos($value, '.');
+                    $decimalSeparator = $lastComma > $lastDot ? ',' : '.';
+                    $thousandsSeparator = $decimalSeparator === ',' ? '.' : ',';
+                    $value = str_replace($thousandsSeparator, '', $value);
+                    $value = str_replace($decimalSeparator, '.', $value);
+                } else {
+                    $value = str_replace(',', '.', $value);
+                }
+
+                return is_numeric($value) ? (float) $value : null;
+            };
+
+            $items = collect(is_array($parsed['items'] ?? null) ? $parsed['items'] : [])
+                ->take(100)
+                ->map(function ($item) use ($parseReceiptMoney, $parseReceiptQuantity) {
+                    if (! is_array($item)) return null;
+
+                    $name = trim((string) ($item['name'] ?? ''));
+                    if ($name === '') return null;
+
+                    $quantity = $parseReceiptQuantity($item['quantity'] ?? null) ?? 1;
+                    $unitPrice = $parseReceiptMoney($item['unit_price'] ?? null);
+                    $subtotal = $parseReceiptMoney($item['subtotal'] ?? null);
+
+                    if ($quantity <= 0 || $quantity > 100000) $quantity = 1;
+                    if ($unitPrice !== null && ($unitPrice < 0 || $unitPrice > 9999999999999)) $unitPrice = null;
+                    if ($subtotal !== null && ($subtotal < 0 || $subtotal > 9999999999999)) $subtotal = null;
+
+                    return [
+                        'name' => Str::limit($name, 180, ''),
+                        'quantity' => $quantity,
+                        'unit_price' => $unitPrice,
+                        'subtotal' => $subtotal,
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+
             DB::table('receipt_scans')->insert([
                 'user_id' => $request->user()->id,
                 'amount' => $amount,
@@ -194,6 +269,7 @@ PROMPT;
                     'merchant' => is_string($parsed['merchant'] ?? null) ? $parsed['merchant'] : null,
                     'date' => is_string($parsed['date'] ?? null) ? $parsed['date'] : null,
                     'confidence' => $confidence,
+                    'items' => $items,
                     'raw_text' => is_string($parsed['raw_text'] ?? null) ? $parsed['raw_text'] : '',
                 ],
             ]);

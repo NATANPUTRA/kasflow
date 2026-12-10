@@ -1047,3 +1047,39 @@ html[data-theme="dark"] .table-panel{box-shadow:0 8px 24px rgba(0,0,0,.13)}
     transition-duration:.01ms!important;
   }
 }
+
+
+/* Receipt line items + mobile transaction action visibility */
+.modal-card:has(#transaction-form){display:flex;flex-direction:column;overflow:hidden;max-height:min(92vh,900px)}
+.modal-card:has(#transaction-form) .modal-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1 1 auto}
+.modal-card:has(#transaction-form) .modal-foot{position:sticky;bottom:0;z-index:5;flex:0 0 auto;background:var(--panel,#fff);padding-bottom:max(14px,env(safe-area-inset-bottom));box-shadow:0 -8px 20px rgba(15,23,42,.06)}
+.receipt-items-card{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:15px;background:var(--surface-soft,#f8faf9)}
+.receipt-items-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.receipt-items-head>div{display:grid;gap:4px;min-width:0}
+.receipt-items-head strong{font-size:13px}
+.receipt-items-head span,.receipt-items-empty{font-size:10px;color:var(--muted);line-height:1.5}
+.receipt-items-list{display:grid;gap:10px}
+.receipt-item-row{display:grid;gap:9px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#fff)}
+.receipt-item-row label{display:block;margin-bottom:5px;font-size:10px;font-weight:700;color:var(--muted)}
+.receipt-item-main .field,.receipt-item-grid .field{width:100%;min-width:0}
+.receipt-item-grid{display:grid;grid-template-columns:.7fr 1fr 1fr auto;gap:8px;align-items:end}
+.receipt-item-remove{min-height:40px}
+.receipt-items-total{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line);font-size:11px}
+.receipt-items-total strong{font-size:16px;color:var(--primary,#2563eb)}
+html[data-theme="dark"] .receipt-items-card,html[data-theme="dark"] .receipt-item-row{background:var(--panel,#0f172a);border-color:var(--line)}
+html[data-theme="dark"] .modal-card:has(#transaction-form) .modal-foot{background:var(--panel,#0f172a)}
+@media(max-width:720px){
+ .modal-backdrop{padding:0;align-items:stretch;z-index:1100}
+ .modal-card:has(#transaction-form){width:100%;height:100dvh;max-height:100dvh;border-radius:0;display:flex}
+ .modal-card:has(#transaction-form) .modal-head{position:sticky;top:0;z-index:6;flex:0 0 auto;background:var(--panel,#fff)}
+ .modal-card:has(#transaction-form) .modal-body{padding:15px 14px 24px;min-height:0;overflow-y:auto}
+ .modal-card:has(#transaction-form) .modal-foot{position:sticky;bottom:0;z-index:8;display:flex;gap:10px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--panel,#fff);border-top:1px solid var(--line);box-shadow:0 -8px 22px rgba(15,23,42,.10)}
+ .modal-card:has(#transaction-form) .modal-foot .btn{flex:1;min-height:46px;justify-content:center}
+ .receipt-items-card{padding:12px}
+ .receipt-items-head{align-items:flex-start;flex-direction:column}
+ .receipt-items-head .btn{width:100%;justify-content:center}
+ .receipt-item-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .receipt-item-remove{grid-column:1/-1;width:100%}
+}
+
+.transaction-items-detail{display:grid;gap:7px;margin-top:7px;min-width:0}.transaction-items-detail>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft,#f8faf9);font-size:11px;color:var(--ink,#17231f);min-width:0}.transaction-items-detail>div>span{color:var(--ink,#17231f);font-weight:600;overflow-wrap:anywhere}.transaction-items-detail strong{white-space:nowrap;color:var(--green-dark,#0d6042);flex:0 0 auto}html[data-theme="dark"] .transaction-items-detail>div{background:#203b32;border-color:#315448;color:#f1f5f9}html[data-theme="dark"] .transaction-items-detail>div>span{color:#f1f5f9}html[data-theme="dark"] .transaction-items-detail strong{color:#5eead4}

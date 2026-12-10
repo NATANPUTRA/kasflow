@@ -125,7 +125,7 @@ class TransactionTest extends TestCase
             ->assertJsonValidationErrors(['amount']);
     }
 
-    public function test_employee_can_only_view_own_transactions_and_cannot_edit_or_delete(): void
+    public function test_employee_can_edit_own_transactions_but_not_others_or_delete(): void
     {
         $employeeA = User::factory()->create();
         $employeeB = User::factory()->create();
@@ -163,11 +163,28 @@ class TransactionTest extends TestCase
             ->getJson("/api/transactions/{$trxB->id}")
             ->assertForbidden();
 
-        // Employee cannot edit or delete even their own transaction
+        // Employee can correct their own saved transaction.
         $this->withToken($tokenA)
-            ->patchJson("/api/transactions/{$trxA->id}", ['amount' => '99999.00'])
+            ->patchJson("/api/transactions/{$trxA->id}", [
+                'amount' => '26000.00',
+                'description' => 'Milik A - dikoreksi',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.amount', '26000.00')
+            ->assertJsonPath('data.description', 'Milik A - dikoreksi');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $employeeA->id,
+            'action' => 'transaction.updated',
+            'subject_id' => $trxA->id,
+        ]);
+
+        // Employee cannot edit another employee's transaction.
+        $this->withToken($tokenA)
+            ->patchJson("/api/transactions/{$trxB->id}", ['amount' => '99999.00'])
             ->assertForbidden();
 
+        // Employee still cannot delete transactions.
         $this->withToken($tokenA)
             ->deleteJson("/api/transactions/{$trxA->id}")
             ->assertForbidden();

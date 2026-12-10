@@ -25,11 +25,11 @@ class TransactionPolicy
 
     /**
      * Determine whether the user can update the transaction.
-     * Only admin is allowed to update transactions.
+     * Admins can update all transactions; employees can update their own.
      */
     public function update(User $user, Transaction $transaction): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || (int) $transaction->user_id === (int) $user->id;
     }
 
     /**

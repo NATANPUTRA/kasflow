@@ -68,4 +68,10 @@ class Transaction extends Model
     {
         return $this->hasMany(TransactionProof::class);
     }
+
+    /** Get the editable receipt line items for this transaction. */
+    public function items(): HasMany
+    {
+        return $this->hasMany(TransactionItem::class);
+    }
 }

@@ -37,6 +37,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/transactions', [TransactionController::class, 'index']);
     Route::post('/transactions', [TransactionController::class, 'store']);
     Route::get('/transactions/{transaction}', [TransactionController::class, 'show']);
+    Route::match(['put', 'patch'], '/transactions/{transaction}', [TransactionController::class, 'update']);
 
     // Transaction Proofs (upload & secure stream scoped by role/ownership)
     Route::post('/transactions/{transaction}/proof', [TransactionProofController::class, 'store']);
@@ -51,7 +52,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
 
         Route::delete('/transactions/bulk', [TransactionController::class, 'bulkDestroy']);
-        Route::match(['put', 'patch'], '/transactions/{transaction}', [TransactionController::class, 'update']);
         Route::delete('/transactions/{transaction}', [TransactionController::class, 'destroy']);
 
         Route::get('/reports', [ReportController::class, 'index']);

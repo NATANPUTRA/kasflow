@@ -143,6 +143,13 @@
         );
 
     const isAdmin = () => state.user?.role === "admin";
+    const canEditTransaction = (transaction) => {
+        if (isAdmin()) return true;
+        const currentUserId = Number(state.user?.id || state.currentUser?.id || 0);
+        const ownerId = Number(transaction?.user_id || transaction?.user?.id || 0);
+        // Employee transaction list dari API sudah dibatasi ke transaksi miliknya.
+        return currentUserId > 0 && (ownerId === currentUserId || (!ownerId && !isAdmin()));
+    };
 
     const initials = (s) =>
         (s || "U")
@@ -1183,7 +1190,7 @@
     function transactionTable(items, actions) {
         if (!items?.length)
             return `<div class="empty-state"><i class="bi bi-receipt"></i><strong>Belum ada transaksi</strong><span>Coba ubah filter atau tambahkan transaksi baru.</span></div>`;
-        return `<div class="table-wrap"><table class="transactions-table"><thead><tr>${actions && isAdmin() ? '<th><input type="checkbox" id="select-all-transactions" aria-label="Pilih semua transaksi di halaman"></th>' : ''}<th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? "<th>Dibuat oleh</th>" : ""}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions && isAdmin() ? "<th>Aksi</th>" : ""}</tr></thead><tbody>${items
+        return `<div class="table-wrap"><table class="transactions-table"><thead><tr>${actions && isAdmin() ? '<th><input type="checkbox" id="select-all-transactions" aria-label="Pilih semua transaksi di halaman"></th>' : ''}<th>ID / Tanggal</th><th>Jenis</th><th>Keterangan</th>${isAdmin() ? "<th>Dibuat oleh</th>" : ""}<th>Kategori</th><th>Nominal</th><th>Uang dibayar/diterima</th><th>Kembalian</th><th>Bukti</th><th>Detail</th>${actions ? "<th>Aksi</th>" : ""}</tr></thead><tbody>${items
             .map(
                 (t) => `
       <tr>
@@ -1198,7 +1205,7 @@
         <td>${t.change_amount !== null && t.change_amount !== undefined ? `<strong class="amount-income">${money(t.change_amount)}</strong>` : '<span class="muted-cell">-</span>'}</td>
         <td>${Number(t.proofs_count || t.proofs?.length || 0) > 0 || t.has_proof ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat</button>` : '<span class="muted-cell">Belum ada</span>'}</td>
         <td><button class="btn btn-light btn-sm" data-view-tx="${t.id}" title="Lihat detail"><i class="bi bi-eye"></i></button></td>
-        ${actions && isAdmin() ? `<td><div class="table-actions"><button class="btn btn-light btn-sm" data-edit-tx="${t.id}" title="Edit"><i class="bi bi-pencil"></i></button><button class="btn btn-danger btn-sm" data-delete-tx="${t.id}" title="Hapus"><i class="bi bi-trash"></i></button></div></td>` : ""}
+        ${actions ? `<td><div class="table-actions">${canEditTransaction(t) ? `<button class="btn btn-light btn-sm" data-edit-tx="${t.id}" title="Edit transaksi"><i class="bi bi-pencil"></i></button>` : ""}${isAdmin() ? `<button class="btn btn-danger btn-sm" data-delete-tx="${t.id}" title="Hapus"><i class="bi bi-trash"></i></button>` : ""}</div></td>` : ""}
       </tr>`,
             )
             .join("")}</tbody></table></div>`;
@@ -1218,6 +1225,7 @@
         <div class="detail-field"><small>Uang dibayarkan / diterima</small><strong>${t.cash_received != null ? money(t.cash_received) : "-"}</strong></div>
         <div class="detail-field"><small>Kembalian</small><strong class="amount-income">${t.change_amount != null ? money(t.change_amount) : "-"}</strong></div>
         <div class="detail-field detail-full"><small>Keterangan</small><strong>${esc(t.description || "-")}</strong></div>
+        ${Array.isArray(t.items) && t.items.length ? `<div class="detail-field detail-full"><small>Rincian item</small><div class="transaction-items-detail">${t.items.map((item) => `<div><span>${esc(item.name)} × ${esc(item.quantity)}</span><strong>${item.subtotal != null ? money(item.subtotal) : item.unit_price != null ? money(Number(item.unit_price) * Number(item.quantity)) : "-"}</strong></div>`).join("")}</div></div>` : ""}
         <div class="detail-field detail-full"><small>Bukti transaksi</small><strong>${proofCount ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat bukti (${proofCount})</button>` : "Belum ada bukti"}</strong></div>
         <div class="detail-field detail-full"><small>Terakhir diperbarui</small><strong>${t.updated_at ? new Date(t.updated_at).toLocaleString("id-ID") : "-"}</strong></div>
       </div>`;
@@ -1912,6 +1920,19 @@
         </div>
 
         <div class="form-group full">
+          <section class="receipt-items-card" aria-label="Rincian item nota">
+            <div class="receipt-items-head">
+              <div><strong>Rincian item nota</strong><span>Periksa hasil scan. Kamu bisa mengubah, menambah, atau menghapus item.</span></div>
+              <button type="button" class="btn btn-light btn-sm" id="add-receipt-item"><i class="bi bi-plus-lg"></i> Tambah item</button>
+            </div>
+            <div id="receipt-items-empty" class="receipt-items-empty">Belum ada item. Scan nota atau tambahkan secara manual.</div>
+            <div id="receipt-items-list" class="receipt-items-list"></div>
+            <div class="receipt-items-total"><div><span>Total rincian item</span><strong id="receipt-items-total">Rp0</strong></div><button type="button" class="btn btn-light btn-sm" id="use-items-total">Gunakan total item</button></div>
+            <span class="hint">Total item akan mengisi nominal transaksi. Periksa kembali diskon, pajak, atau biaya tambahan pada nota sebelum menyimpan.</span>
+          </section>
+        </div>
+
+        <div class="form-group full">
           <label>Foto bukti transaksi</label>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
@@ -1993,6 +2014,116 @@
         let cameraStream = null;
         let previewUrl = null;
         let facingMode = "environment";
+        let receiptItems = Array.isArray(existing?.items) ? existing.items.map((item) => ({
+            name: item.name || "",
+            quantity: Number(item.quantity || 1),
+            unit_price: item.unit_price === null ? "" : String(item.unit_price ?? ""),
+            subtotal: item.subtotal === null ? "" : String(item.subtotal ?? ""),
+        })) : [];
+
+        const itemList = m.querySelector("#receipt-items-list");
+        const itemEmpty = m.querySelector("#receipt-items-empty");
+        const itemTotalDisplay = m.querySelector("#receipt-items-total");
+
+        function itemNumber(value) {
+            const parsed = Number(String(value ?? "").replace(/[^0-9.]/g, ""));
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+
+        function itemMoney(value) {
+            return Number(String(value ?? "").replace(/\D/g, "")) || 0;
+        }
+
+        function renderReceiptItems() {
+            itemEmpty.hidden = receiptItems.length > 0;
+            itemList.innerHTML = receiptItems.map((item, index) => `
+              <div class="receipt-item-row" data-item-index="${index}">
+                <div class="receipt-item-main">
+                  <label>Nama item</label>
+                  <input class="field" data-item-field="name" value="${esc(item.name)}" maxlength="180" placeholder="Nama barang">
+                </div>
+                <div class="receipt-item-grid">
+                  <div><label>Qty</label><input class="field" data-item-field="quantity" type="number" min="0.001" step="0.001" value="${esc(item.quantity)}"></div>
+                  <div><label>Harga satuan</label><input class="field" data-item-field="unit_price" inputmode="numeric" value="${esc(item.unit_price === "" ? "" : formatAmount(item.unit_price))}" placeholder="Opsional"></div>
+                  <div><label>Subtotal</label><input class="field" data-item-field="subtotal" inputmode="numeric" value="${esc(item.subtotal === "" ? "" : formatAmount(item.subtotal))}" placeholder="Opsional"></div>
+                  <button type="button" class="btn btn-danger btn-sm receipt-item-remove" data-remove-item="${index}" aria-label="Hapus item"><i class="bi bi-trash"></i></button>
+                </div>
+              </div>`).join("");
+            updateReceiptItemTotal(false);
+        }
+
+        function updateReceiptItemTotal(syncAmount = true) {
+            const total = receiptItems.reduce((sum, item) => {
+                const subtotal = item.subtotal !== "" && item.subtotal !== null
+                    ? itemMoney(item.subtotal)
+                    : itemNumber(item.quantity) * itemMoney(item.unit_price);
+                return sum + subtotal;
+            }, 0);
+            itemTotalDisplay.textContent = money(total);
+            if (syncAmount && receiptItems.length && total > 0) {
+                amountInput.value = formatAmount(Math.round(total));
+                updateChange();
+            }
+        }
+
+        function setReceiptItems(items) {
+            receiptItems = (Array.isArray(items) ? items : []).filter((item) => item && String(item.name || "").trim()).map((item) => ({
+                name: String(item.name || "").trim(),
+                quantity: Number(item.quantity || 1),
+                unit_price: item.unit_price === null || item.unit_price === undefined ? "" : String(item.unit_price),
+                subtotal: item.subtotal === null || item.subtotal === undefined ? "" : String(item.subtotal),
+            }));
+            renderReceiptItems();
+            updateReceiptItemTotal(false);
+        }
+
+        itemList.addEventListener("input", (event) => {
+            const field = event.target.dataset.itemField;
+            const row = event.target.closest("[data-item-index]");
+            if (!field || !row) return;
+            const index = Number(row.dataset.itemIndex);
+            if (!receiptItems[index]) return;
+            if (field === "unit_price" || field === "subtotal") {
+                const formatted = formatAmount(event.target.value);
+                event.target.value = formatted;
+                receiptItems[index][field] = formatted;
+            } else {
+                receiptItems[index][field] = event.target.value;
+            }
+            if (field === "quantity" || field === "unit_price") {
+                const quantity = itemNumber(receiptItems[index].quantity);
+                const unitPrice = itemMoney(receiptItems[index].unit_price);
+                if (receiptItems[index].unit_price !== "") receiptItems[index].subtotal = formatAmount(Math.round(quantity * unitPrice));
+                const subtotalInput = row.querySelector('[data-item-field="subtotal"]');
+                if (subtotalInput && receiptItems[index].unit_price !== "") subtotalInput.value = receiptItems[index].subtotal;
+            }
+            updateReceiptItemTotal(false);
+        });
+
+        itemList.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-remove-item]");
+            if (!button) return;
+            receiptItems.splice(Number(button.dataset.removeItem), 1);
+            renderReceiptItems();
+            updateReceiptItemTotal(false);
+        });
+
+        m.querySelector("#add-receipt-item").addEventListener("click", () => {
+            receiptItems.push({ name: "", quantity: 1, unit_price: "", subtotal: "" });
+            renderReceiptItems();
+            const inputs = itemList.querySelectorAll('[data-item-field="name"]');
+            inputs[inputs.length - 1]?.focus();
+        });
+
+        m.querySelector("#use-items-total").addEventListener("click", () => {
+            const total = receiptItems.reduce((sum, item) => sum + (item.subtotal !== "" ? itemMoney(item.subtotal) : itemNumber(item.quantity) * itemMoney(item.unit_price)), 0);
+            if (!total) { toast("Belum ada subtotal item yang bisa digunakan.", true); return; }
+            amountInput.value = formatAmount(Math.round(total));
+            updateChange();
+            toast("Nominal transaksi diperbarui dari total item.");
+        });
+
+        renderReceiptItems();
 
         function stopCamera() {
             if (cameraStream) {
@@ -2266,12 +2397,18 @@
                 }
 
                 const aiAmount =
-    Number(aiResult?.amount) ||
-    findReceiptAmount(aiResult?.raw_text || "") ||
-    null;
+                    Number(aiResult?.amount) ||
+                    findReceiptAmount(aiResult?.raw_text || "") ||
+                    null;
                 const aiConfidence = Number(aiResult?.confidence || 0);
                 let detected = null;
                 let sourceLabel = "";
+
+                // Isi rincian item segera setelah AI selesai, walaupun nominal total nota
+                // belum berhasil dikenali. User tetap dapat memeriksa dan mengoreksi item.
+                if (Array.isArray(aiResult?.items) && aiResult.items.length) {
+                    setReceiptItems(aiResult.items);
+                }
 
                 if (mode === "ai") {
                     detected = aiAmount;
@@ -2301,19 +2438,38 @@
                 ocrProgress.style.setProperty("--progress", "100%");
                 ocrProgress.hidden = true;
 
+                if (!detected && receiptItems.length) {
+                    const itemsTotal = receiptItems.reduce((sum, item) => {
+                        const subtotal = item.subtotal !== "" && item.subtotal !== null
+                            ? itemMoney(item.subtotal)
+                            : itemNumber(item.quantity) * itemMoney(item.unit_price);
+                        return sum + subtotal;
+                    }, 0);
+                    if (itemsTotal > 0) {
+                        detected = Math.round(itemsTotal);
+                        sourceLabel = "total rincian item (perkiraan)";
+                    }
+                }
+
                 if (!detected) {
                     ocrStatus.textContent = aiError
-                        ? `${aiError.message} Nominal belum ditemukan. Isi secara manual atau coba foto ulang.`
-                        : "Nominal total belum ditemukan. Isi secara manual atau coba foto nota yang lebih jelas.";
+                        ? `${aiError.message} Item yang berhasil dibaca tetap ditampilkan jika ada. Isi nominal manual atau coba foto ulang.`
+                        : `Nominal total belum ditemukan. ${receiptItems.length ? "Item sudah diisi; periksa dan isi nominal transaksi secara manual." : "Isi secara manual atau coba foto nota yang lebih jelas."}`;
                     ocrStatus.classList.add("error");
-                    toast("OCR belum menemukan nominal. Silakan periksa foto.", true);
+                    toast(receiptItems.length ? "Item berhasil dibaca, tetapi nominal total perlu diperiksa." : "OCR belum menemukan nominal. Silakan periksa foto.", true);
                     return;
                 }
 
                 amountInput.value = formatAmount(detected);
+                if (aiResult?.merchant && !form.elements.description.value.trim()) {
+                    form.elements.description.value = `Pembelian di ${aiResult.merchant}`;
+                }
+                if (aiResult?.date && /^\d{4}-\d{2}-\d{2}$/.test(aiResult.date)) {
+                    form.elements.transaction_date.value = aiResult.date;
+                }
                 updateChange();
 
-                let statusText = `Nominal ${money(detected)} terdeteksi melalui ${sourceLabel}. Periksa sebelum menyimpan.`;
+                let statusText = `Nominal ${money(detected)} terdeteksi melalui ${sourceLabel}. ${receiptItems.length ? `${receiptItems.length} item ditemukan.` : "Item belum terbaca; bisa ditambahkan manual."} Periksa sebelum menyimpan.`;
                 if (mode === "auto" && aiError) {
                     statusText += " AI tidak tersedia; hasil Tesseract digunakan.";
                 } else if (mode === "auto" && aiAmount && aiConfidence < 0.65) {
@@ -2500,6 +2656,12 @@
                     ? Number(String(fd.get("cash_received")).replace(/\D/g, ""))
                     : null,
                 description: fd.get("description"),
+                items: receiptItems.filter((item) => String(item.name || "").trim()).map((item) => ({
+                    name: String(item.name).trim(),
+                    quantity: Number(item.quantity || 1),
+                    unit_price: item.unit_price === "" ? null : itemMoney(item.unit_price),
+                    subtotal: item.subtotal === "" ? null : itemMoney(item.subtotal),
+                })),
             };
 
             const submitButton = m.querySelector("#modal-submit");

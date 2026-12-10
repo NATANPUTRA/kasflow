@@ -69,19 +69,27 @@ class TransactionController extends Controller
     {
         $validated = $request->validated();
 
-        $transaction = Transaction::create([
-            'user_id' => $request->user()->id,
-            'category_id' => $validated['category_id'],
-            'type' => $validated['type'],
-            'amount' => $validated['amount'],
-            'cash_received' => $validated['cash_received'] ?? null,
-            'change_amount' => $this->summaryService->calculateChangeAmount(
-                $validated['amount'],
-                $validated['cash_received'] ?? null
-            ),
-            'description' => $validated['description'],
-            'transaction_date' => $validated['transaction_date'],
-        ]);
+        $transaction = DB::transaction(function () use ($request, $validated) {
+            $transaction = Transaction::create([
+                'user_id' => $request->user()->id,
+                'category_id' => $validated['category_id'],
+                'type' => $validated['type'],
+                'amount' => $validated['amount'],
+                'cash_received' => $validated['cash_received'] ?? null,
+                'change_amount' => $this->summaryService->calculateChangeAmount(
+                    $validated['amount'],
+                    $validated['cash_received'] ?? null
+                ),
+                'description' => $validated['description'],
+                'transaction_date' => $validated['transaction_date'],
+            ]);
+
+            if (! empty($validated['items'])) {
+                $transaction->items()->createMany($validated['items']);
+            }
+
+            return $transaction;
+        });
 
         DB::table('audit_logs')->insert([
             'user_id' => $request->user()->id,
@@ -106,7 +114,7 @@ class TransactionController extends Controller
         });
 
         return $this->successResponse(
-            data: new TransactionResource($transaction),
+            data: new TransactionResource($transaction->load('items')),
             message: 'Transaksi berhasil dicatat.',
             status: 201
         );
@@ -119,7 +127,7 @@ class TransactionController extends Controller
     {
         Gate::authorize('view', $transaction);
 
-        $transaction->load(['category:id,name,type', 'user:id,name', 'proofs']);
+        $transaction->load(['category:id,name,type', 'user:id,name', 'proofs', 'items']);
 
         return $this->successResponse(
             data: new TransactionResource($transaction),
@@ -128,14 +136,18 @@ class TransactionController extends Controller
     }
 
     /**
-     * Update the specified transaction (admin only).
+     * Update the specified transaction (admin or owning employee).
      */
     public function update(UpdateTransactionRequest $request, Transaction $transaction): JsonResponse
     {
         Gate::authorize('update', $transaction);
 
         $validated = $request->validated();
+        $transaction->loadMissing('items');
         $oldValues = $transaction->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received']);
+        $oldValues['items'] = $transaction->items->map(fn ($item) => $item->only([
+            'name', 'quantity', 'unit_price', 'subtotal',
+        ]))->values()->all();
 
         $updates = collect($validated)
             ->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received'])
@@ -153,17 +165,31 @@ class TransactionController extends Controller
             );
         }
 
-        $transaction->update($updates);
+        DB::transaction(function () use ($transaction, $updates, $validated) {
+            $transaction->update($updates);
+            if (array_key_exists('items', $validated)) {
+                $transaction->items()->delete();
+                if (! empty($validated['items'])) {
+                    $transaction->items()->createMany($validated['items']);
+                }
+            }
+        });
         DB::table('audit_logs')->insert([
             'user_id' => $request->user()->id, 'action' => 'transaction.updated',
             'subject_type' => 'transaction', 'subject_id' => $transaction->id,
             'description' => 'Memperbarui transaksi #' . $transaction->id,
-            'old_values' => json_encode($oldValues), 'new_values' => json_encode($transaction->fresh()->only(array_keys($oldValues))),
+            'old_values' => json_encode($oldValues),
+            'new_values' => json_encode(array_merge(
+                $transaction->fresh()->only(['category_id', 'type', 'amount', 'description', 'transaction_date', 'cash_received']),
+                ['items' => $transaction->fresh()->items->map(fn ($item) => $item->only([
+                    'name', 'quantity', 'unit_price', 'subtotal',
+                ]))->values()->all()]
+            )),
             'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
         return $this->successResponse(
-            data: new TransactionResource($transaction->fresh()),
+            data: new TransactionResource($transaction->fresh()->load('items')),
             message: 'Transaksi berhasil diperbarui.'
         );
     }

@@ -62,7 +62,7 @@
 </script>
 
     <!-- Main JavaScript -->
-    <script src="{{ asset('js/webapp.js') }}?v=6"></script>
+    <script src="{{ asset('js/webapp.js') }}?v=7"></script>
 
     @stack('scripts')
 
