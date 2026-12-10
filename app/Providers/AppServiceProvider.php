@@ -21,9 +21,9 @@ class AppServiceProvider extends ServiceProvider
      * Bootstrap any application services.
      */
     public function boot(): void
-    {
-        // Daftarkan policy secara eksplisit agar otorisasi edit transaksi
-        // konsisten pada semua environment/deployment.
-        Gate::policy(Transaction::class, TransactionPolicy::class);
+{
+    if (app()->environment('production')) {
+        \Illuminate\Support\Facades\URL::forceScheme('https');
     }
+}
 }
