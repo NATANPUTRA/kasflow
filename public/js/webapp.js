@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
     // PERBAIKAN: cegah script dimuat/dijalankan dua kali (dua IIFE = dua state,
     // dua render dan dua timer yang saling menimpa isi halaman).
     if (window.__kasflowAppLoaded) return;
@@ -417,7 +417,7 @@
           <h1>Atur keuangan dengan mudah dan praktis.</h1>
           <p>Catat pemasukan, pengeluaran, dan bukti transaksi dalam satu sistem yang mudah digunakan.</p>
         </div>
-        <small>© ${new Date().getFullYear()} KasFlow · Sistem Keuangan </small>
+        <small>Â© ${new Date().getFullYear()} KasFlow Â· Sistem Keuangan </small>
       </section>
 
       <section class="login-form-side">
@@ -784,7 +784,7 @@
             root.innerHTML = `
         <div class="welcome">
           <div>
-            <h1>Halo, ${esc(state.user?.name?.split(" ")[0] || "Pengguna")}! 👋</h1>
+            <h1>Halo, ${esc(state.user?.name?.split(" ")[0] || "Pengguna")}! ðŸ‘‹</h1>
             <p>Berikut ringkasan keuangan ${isAdmin() ? "perusahaan" : "akun"} saat ini.</p>
           </div>
           <button class="btn btn-primary" id="quick-add">
@@ -837,7 +837,7 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">Aktivitas transaksi</div>
-                <div class="panel-sub">Perbandingan pemasukan dan pengeluaran · 6 bulan terakhir</div>
+                <div class="panel-sub">Perbandingan pemasukan dan pengeluaran Â· 6 bulan terakhir</div>
               </div>
 
               <div class="legend">
@@ -1005,13 +1005,13 @@
             <div class="bar-pair">
               <div class="bar income"
                 style="height:${Math.max(2, (m.income / max) * 100)}%"
-                title="${m.label} · Pemasukan: ${money(m.income)}"
+                title="${m.label} Â· Pemasukan: ${money(m.income)}"
                 aria-label="${m.label}, pemasukan ${money(m.income)}"
                 tabindex="0"></div>
 
               <div class="bar expense"
                 style="height:${Math.max(2, (m.expense / max) * 100)}%"
-                title="${m.label} · Pengeluaran: ${money(m.expense)}"
+                title="${m.label} Â· Pengeluaran: ${money(m.expense)}"
                 aria-label="${m.label}, pengeluaran ${money(m.expense)}"
                 tabindex="0"></div>
             </div>
@@ -1103,7 +1103,7 @@
         </div>
         ${transactionTable(state.transactions, true)}
         <div class="pagination transaction-pagination">
-          <span>Menampilkan ${state.transactions.length ? (state.meta.current_page - 1) * state.meta.per_page + 1 : 0}–${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
+          <span>Menampilkan ${state.transactions.length ? (state.meta.current_page - 1) * state.meta.per_page + 1 : 0}â€“${Math.min(state.meta?.current_page * state.meta?.per_page || 0, state.meta?.total || 0)} dari ${state.meta?.total || 0}</span>
           <div><button id="prev-page" ${!state.meta || state.meta.current_page <= 1 ? "disabled" : ""}>Sebelumnya</button><span>Halaman ${state.meta?.current_page || 1} / ${state.meta?.last_page || 1}</span><button id="next-page" ${!state.meta || state.meta.current_page >= state.meta.last_page ? "disabled" : ""}>Selanjutnya</button></div>
         </div>
       </div>`;
@@ -1200,7 +1200,7 @@
         <td class="transaction-description"><strong>${esc(t.description || "-")}</strong></td>
         ${isAdmin() ? `<td>${esc(t.user?.name || t.user_name || "-")}</td>` : ""}
         <td>${esc(t.category?.name || t.category_name || "-")}</td>
-        <td class="${t.type === "income" ? "amount-income" : "amount-expense"}"><strong>${t.type === "income" ? "+" : "−"} ${money(t.amount)}</strong></td>
+        <td class="${t.type === "income" ? "amount-income" : "amount-expense"}"><strong>${t.type === "income" ? "+" : "âˆ’"} ${money(t.amount)}</strong></td>
         <td>${t.cash_received !== null && t.cash_received !== undefined ? money(t.cash_received) : '<span class="muted-cell">-</span>'}</td>
         <td>${t.change_amount !== null && t.change_amount !== undefined ? `<strong class="amount-income">${money(t.change_amount)}</strong>` : '<span class="muted-cell">-</span>'}</td>
         <td>${Number(t.proofs_count || t.proofs?.length || 0) > 0 || t.has_proof ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat</button>` : '<span class="muted-cell">Belum ada</span>'}</td>
@@ -1225,7 +1225,7 @@
         <div class="detail-field"><small>Uang dibayarkan / diterima</small><strong>${t.cash_received != null ? money(t.cash_received) : "-"}</strong></div>
         <div class="detail-field"><small>Kembalian</small><strong class="amount-income">${t.change_amount != null ? money(t.change_amount) : "-"}</strong></div>
         <div class="detail-field detail-full"><small>Keterangan</small><strong>${esc(t.description || "-")}</strong></div>
-        ${Array.isArray(t.items) && t.items.length ? `<div class="detail-field detail-full"><small>Rincian item</small><div class="transaction-items-detail">${t.items.map((item) => `<div><span>${esc(item.name)} × ${esc(item.quantity)}</span><strong>${item.subtotal != null ? money(item.subtotal) : item.unit_price != null ? money(Number(item.unit_price) * Number(item.quantity)) : "-"}</strong></div>`).join("")}</div></div>` : ""}
+        ${Array.isArray(t.items) && t.items.length ? `<div class="detail-field detail-full"><small>Rincian item</small><div class="transaction-items-detail">${t.items.map((item) => `<div><span>${esc(item.name)} Ã— ${esc(item.quantity)}</span><strong>${item.subtotal != null ? money(item.subtotal) : item.unit_price != null ? money(Number(item.unit_price) * Number(item.quantity)) : "-"}</strong></div>`).join("")}</div></div>` : ""}
         <div class="detail-field detail-full"><small>Bukti transaksi</small><strong>${proofCount ? `<button class="proof-link" data-proof="${t.id}"><i class="bi bi-image"></i> Lihat bukti (${proofCount})</button>` : "Belum ada bukti"}</strong></div>
         <div class="detail-field detail-full"><small>Terakhir diperbarui</small><strong>${t.updated_at ? new Date(t.updated_at).toLocaleString("id-ID") : "-"}</strong></div>
       </div>`;
@@ -1697,7 +1697,7 @@
             ]))
         ].join("");
         const summaryRows = [
-            row([cell("KASFLOW — LAPORAN KEUANGAN", "String", "Title")]),
+            row([cell("KASFLOW â€” LAPORAN KEUANGAN", "String", "Title")]),
             row([cell("Dibuat pada"), cell(new Date().toLocaleString("id-ID"))]),
             row([cell("Tanggal mulai"), cell(filters?.start_date || "Semua tanggal")]),
             row([cell("Tanggal akhir"), cell(filters?.end_date || "Semua tanggal")]),
@@ -1895,19 +1895,23 @@
             <div class="form-group" style="margin:12px 0">
               <label for="ocr-mode">Metode pembacaan</label>
               <select class="select" id="ocr-mode">
-                <option value="auto" selected>Otomatis — Tesseract + AI</option>
+                <option value="auto" selected>Otomatis â€” Tesseract + AI</option>
                 <option value="tesseract">Tesseract saja (lokal)</option>
                 <option value="ai">AI saja</option>
               </select>
               <span class="hint">Mode otomatis memakai Tesseract lalu AI untuk memeriksa hasilnya. AI membutuhkan koneksi internet.</span>
             </div>
-            <div class="ocr-actions">
-              <button type="button" class="btn btn-primary" id="scan-receipt">
-                <i class="bi bi-camera"></i> Foto / Pilih Nota
+            <div class="ocr-actions" style="display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn btn-light" id="ocr-gallery">
+                <i class="bi bi-images"></i> Pilih dari Galeri
+              </button>
+              <button type="button" class="btn btn-primary" id="ocr-camera">
+                <i class="bi bi-camera"></i> Ambil Foto
               </button>
               <span class="hint">Jaga nota tetap terang, fokus, dan tidak terpotong.</span>
             </div>
-            <input type="file" id="ocr-input" accept="image/*" capture="environment" hidden>
+            <input type="file" id="ocr-gallery-input" accept="image/*" hidden>
+            <input type="file" id="ocr-camera-input" accept="image/*" capture="environment" hidden>
             <div class="ocr-progress" id="ocr-progress" hidden><span></span></div>
             <div id="ocr-status" class="ocr-status" aria-live="polite">Belum ada nota yang dipindai.</div>
             <button type="button" class="btn btn-light btn-sm" id="ocr-history" style="margin-top:9px"><i class="bi bi-clock-history"></i> Riwayat hasil scan</button>
@@ -1997,7 +2001,8 @@
         const ocrProgress = m.querySelector("#ocr-progress");
         const ocrDetails = m.querySelector("#ocr-details");
         const ocrRawText = m.querySelector("#ocr-raw-text");
-        const ocrInput = m.querySelector("#ocr-input");
+        const ocrGalleryInput = m.querySelector("#ocr-gallery-input");
+        const ocrCameraInput = m.querySelector("#ocr-camera-input");
         const ocrStatus = m.querySelector("#ocr-status");
         const typeEl = m.querySelector("#tx-type");
         const categoryEl = m.querySelector("#tx-category");
@@ -2488,9 +2493,22 @@
             }
         }
 
-        m.querySelector("#scan-receipt").addEventListener("click", () =>
-            ocrInput.click(),
-        );
+        m.querySelector("#ocr-gallery").addEventListener("click", () => {
+            ocrGalleryInput.click();
+        });
+
+        m.querySelector("#ocr-camera").addEventListener("click", () => {
+            ocrCameraInput.click();
+        });
+
+        async function handleOcrFile(input) {
+            const file = input.files?.[0];
+            if (file) await runReceiptOcr(file);
+            input.value = "";
+        }
+
+        ocrGalleryInput.addEventListener("change", () => handleOcrFile(ocrGalleryInput));
+        ocrCameraInput.addEventListener("change", () => handleOcrFile(ocrCameraInput));
         m.querySelector("#ocr-history").addEventListener("click", async () => {
             const list = m.querySelector("#ocr-history-list");
             list.hidden = false;
@@ -2500,11 +2518,7 @@
                 list.innerHTML = history.length ? history.map(item => `<div class="ocr-history-row"><strong>${money(item.amount)}</strong><span>${esc(item.merchant || 'Nama toko tidak terbaca')}</span><small>${new Date(item.created_at).toLocaleString('id-ID')}</small></div>`).join('') : '<div class="hint">Belum ada riwayat scan.</div>';
             } catch (error) { list.innerHTML = `<div class="hint">${esc(error.message)}</div>`; }
         });
-        ocrInput.addEventListener("change", async () => {
-            const file = ocrInput.files?.[0];
-            if (file) await runReceiptOcr(file);
-            ocrInput.value = "";
-        });
+
 
         typeEl.addEventListener("change", () => {
             updateCashLabels();
@@ -2798,7 +2812,7 @@
             title: "Hapus transaksi?",
             message: "Apakah kamu yakin ingin menghapus transaksi ini?",
             detail: t
-                ? `${esc(t.description || "-")} · ${money(t.amount)}`
+                ? `${esc(t.description || "-")} Â· ${money(t.amount)}`
                 : "",
             onConfirm: async () => {
                 await api(`/transactions/${id}`, { method: "DELETE" });
@@ -3076,3 +3090,5 @@
 
     start();
 })();
+
+
