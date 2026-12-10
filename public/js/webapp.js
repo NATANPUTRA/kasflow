@@ -1895,9 +1895,9 @@
             <div class="form-group" style="margin:12px 0">
               <label for="ocr-mode">Metode pembacaan</label>
               <select class="select" id="ocr-mode">
-                <option value="auto" selected>Otomatis â€” Tesseract + AI</option>
-                <option value="tesseract">Tesseract saja (lokal)</option>
-                <option value="ai">AI saja</option>
+                <option value="auto" selected> Tesseract + AI</option>
+                <option value="tesseract">Tesseract</option>
+                <option value="ai">AI</option>
               </select>
               <span class="hint">Mode otomatis memakai Tesseract lalu AI untuk memeriksa hasilnya. AI membutuhkan koneksi internet.</span>
             </div>
