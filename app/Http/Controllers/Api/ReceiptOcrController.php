@@ -50,7 +50,10 @@ EKSTRAKSI ITEM (WAJIB JIKA BARANG TERLIHAT):
 - Jangan mengarang nama barang, jumlah, harga, atau subtotal.
 - Jika quantity tidak dicetak tetapi item jelas berupa satu barang, quantity boleh 1.
 - Angka rupiah dikembalikan sebagai angka bulat tanpa titik/koma.
-- Quantity harus berupa angka JSON, bukan string berformat ribuan. Quantity 1.000 berarti 1 (satu) dengan tiga angka desimal, bukan 1000.
+- Quantity harus berupa angka JSON, bukan string berformat ribuan.
+- Pada nota Indonesia, tulisan quantity "1.000" berarti 1 unit (atau 1,000 kg bila satuan berat dicetak), BUKAN 1000 unit. "2.000" berarti 2.
+- Kembalikan quantity tersebut sebagai angka JSON 1 atau 2. Jangan keluarkan 1000 atau 2000 untuk notasi quantity dengan tiga angka desimal.
+- Jika quantity memang benar-benar 1000 unit dan konteks nota jelas menunjukkan seribu unit, barulah kembalikan 1000.
 - Jangan pernah memindahkan angka harga/subtotal ke quantity. Jika quantity tidak jelas, gunakan null.
 - Pastikan subtotal sesuai yang tercetak. Jangan menghitung ulang atau mengubah nilai cetak hanya untuk membuat total cocok.
 - Jika tidak ada baris barang yang terlihat, kembalikan items sebagai array kosong.
@@ -202,7 +205,21 @@ PROMPT;
 
             $parseReceiptQuantity = static function ($value) {
                 if ($value === null || $value === '' || ! is_scalar($value)) return null;
-                if (is_numeric($value)) return (float) $value;
+                if (is_numeric($value)) {
+                    $quantity = (float) $value;
+
+                    // Koreksi salah baca OCR yang mengubah notasi quantity 1.000
+                    // menjadi 1000. Berlaku untuk kelipatan 1.000 yang masih wajar
+                    // sebagai hasil salah baca nota, bukan untuk harga barang.
+                    if (floor($quantity) === $quantity
+                        && $quantity >= 1000
+                        && $quantity <= 100000
+                        && fmod($quantity, 1000) === 0.0) {
+                        $quantity /= 1000;
+                    }
+
+                    return $quantity;
+                }
 
                 $value = trim((string) $value);
                 $value = preg_replace('/[^0-9,.-]/', '', $value);

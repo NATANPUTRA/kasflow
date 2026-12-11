@@ -1,0 +1,55 @@
+CATATAN PERBAIKAN KASFLOW - OCR ITEM OTOMATIS
+============================================
+
+Fokus
+-----
+Memperbaiki proses scan nota agar rincian barang dapat langsung diisikan dari
+hasil AI OCR, bukan hanya membaca nominal total.
+
+Perubahan
+---------
+1. Prompt Gemini sekarang meminta ekstraksi setiap baris item yang terlihat:
+   nama barang, quantity, harga satuan, dan subtotal.
+2. AI diarahkan untuk tidak mengarang item atau nominal yang tidak terbaca.
+3. Batas output AI ditingkatkan agar daftar item pada nota panjang tidak cepat
+   terpotong.
+4. Backend menerima nilai angka Rupiah yang dikembalikan sebagai angka maupun
+   teks dengan pemisah ribuan, lalu menormalisasikannya.
+5. Frontend mengisi daftar item begitu hasil AI tersedia, meskipun nominal total
+   nota belum berhasil dikenali.
+6. Jika nominal total tidak ditemukan tetapi subtotal item tersedia, nominal
+   transaksi dapat diisi dari jumlah rincian item sebagai perkiraan. User tetap
+   harus memeriksa nominal, diskon, pajak, dan biaya tambahan sebelum menyimpan.
+7. Hak edit transaksi milik sendiri oleh Employee, hak Admin, dan pencatatan
+   Audit Log dari paket sebelumnya tetap dipertahankan.
+
+File utama yang diubah pada perbaikan OCR
+-----------------------------------------
+- app/Http/Controllers/Api/ReceiptOcrController.php
+- public/js/webapp.js
+
+File hak akses/audit dari paket sebelumnya tetap ada
+----------------------------------------------------
+- app/Policies/TransactionPolicy.php
+- routes/api.php
+- app/Http/Controllers/Api/TransactionController.php
+- tests/Feature/TransactionTest.php
+
+Penerapan lokal
+---------------
+1. Backup project dan database terlebih dahulu.
+2. Ekstrak ZIP dan timpa project lama.
+3. Pastikan .env lokal tetap milikmu (file .env tidak disertakan dalam ZIP).
+4. Jalankan:
+
+   php artisan optimize:clear
+   php artisan serve
+
+Catatan pengujian
+-----------------
+- Sintaks PHP ReceiptOcrController.php: LULUS.
+- Sintaks JavaScript webapp.js: LULUS.
+- Arsip ZIP: diperiksa dengan testzip, seluruh entri harus terbaca.
+- Pengujian OCR nyata tetap perlu dilakukan dengan foto nota yang jelas dan
+  beberapa jenis nota. Hasil AI tidak dijamin selalu tepat; periksa item sebelum
+  transaksi disimpan.

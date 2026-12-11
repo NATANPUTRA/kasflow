@@ -1,0 +1,70 @@
+CATATAN PERUBAHAN KASFLOW
+==========================
+
+Tanggal: 9 Desember 2026
+Fokus: Edit ulang transaksi yang sudah tersimpan oleh pemilik transaksi.
+
+PERUBAHAN
+---------
+1. Employee/User sekarang dapat mengedit transaksi yang dibuat oleh akunnya sendiri,
+   termasuk transaksi yang sudah tersimpan.
+2. Admin tetap dapat mengedit seluruh transaksi.
+3. Employee tidak dapat mengedit transaksi milik employee lain.
+4. Penghapusan transaksi tetap khusus Admin.
+5. Tombol Edit ditampilkan pada daftar transaksi untuk transaksi milik employee
+   yang sedang login. Admin tetap melihat tombol Edit dan Hapus.
+6. Setiap edit dicatat ke tabel audit_logs dengan:
+   - pengguna yang melakukan perubahan;
+   - ID transaksi;
+   - waktu perubahan;
+   - nilai lama dan nilai baru;
+   - rincian item sebelum dan sesudah perubahan.
+7. Fitur scan item nota, koreksi item sebelum simpan, dan tombol simpan mobile
+   dari paket sebelumnya tetap dipertahankan.
+
+FILE YANG DIUBAH
+----------------
+- app/Policies/TransactionPolicy.php
+  Mengizinkan Admin mengedit semua transaksi dan Employee mengedit transaksi miliknya.
+
+- routes/api.php
+  Memindahkan endpoint PUT/PATCH transaksi keluar dari grup khusus Admin,
+  sehingga otorisasi dilakukan melalui TransactionPolicy.
+
+- app/Http/Controllers/Api/TransactionController.php
+  Mencatat nilai lama dan nilai baru, termasuk rincian item, pada audit_logs.
+
+- public/js/webapp.js
+  Menampilkan tombol Edit untuk transaksi milik Employee yang sedang login.
+  Tombol Hapus tetap hanya muncul untuk Admin.
+
+- tests/Feature/TransactionTest.php
+  Memperbarui pengujian akses edit transaksi Employee.
+
+DATABASE
+--------
+Tidak ada migration baru untuk perubahan ini. Fitur menggunakan tabel audit_logs
+dan transaction_items yang sudah ada pada project ini.
+
+SETELAH MENGGANTI FILE PROJECT
+------------------------------
+Jalankan:
+  php artisan optimize:clear
+
+Tidak perlu menjalankan migration baru untuk perubahan hak edit ini.
+
+PENGUJIAN
+---------
+Pemeriksaan sintaks PHP pada file yang diubah: LULUS.
+Pemeriksaan sintaks JavaScript: LULUS.
+
+Feature test belum dapat dijalankan sampai selesai di lingkungan pemeriksaan
+karena ekstensi PHP DOMDocument tidak tersedia. Silakan jalankan pengujian
+di lingkungan PHP lokal yang lengkap sebelum deploy.
+
+ATURAN AKSES AKHIR
+------------------
+- Admin: lihat, edit, dan hapus seluruh transaksi.
+- Employee: lihat dan edit transaksi miliknya sendiri.
+- Employee: tidak dapat melihat atau mengedit transaksi milik orang lain.
+- Employee: tidak dapat menghapus transaksi.

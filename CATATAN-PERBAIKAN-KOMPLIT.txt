@@ -1,0 +1,32 @@
+KASFlow - CATATAN PERBAIKAN KOMPLIT
+Tanggal: 9 Desember 2026
+
+Perbaikan pada project ini:
+1. Otorisasi edit transaksi didaftarkan eksplisit melalui AppServiceProvider.
+   Admin dapat mengedit semua transaksi; Employee hanya dapat mengedit transaksi miliknya sendiri.
+   Penghapusan transaksi tetap khusus Admin.
+2. Parser OCR memisahkan parsing quantity dan nominal rupiah.
+   Quantity "1.000" diperlakukan sebagai 1.000 (satu dengan tiga desimal), bukan 1000.
+   Harga "15.000" tetap diperlakukan sebagai Rp15.000.
+3. Prompt Gemini diperjelas agar quantity dikirim sebagai angka JSON dan tidak mengambil angka harga sebagai quantity.
+4. Tampilan rincian item diperbaiki agar teks dan nominal terbaca di tema terang maupun gelap.
+5. Daftar edit transaksi tetap menampilkan tombol edit untuk transaksi milik Employee sendiri.
+
+FILE UTAMA YANG DIUBAH:
+- app/Providers/AppServiceProvider.php
+- app/Http/Controllers/Api/ReceiptOcrController.php
+- public/js/webapp.js
+- public/css/webapp.css
+
+CATATAN PENTING:
+- Backup project dan database sebelum mengganti file.
+- File .env dan .git tidak disertakan dalam ZIP. Pertahankan .env lokal milikmu.
+- Jalankan: php artisan optimize:clear
+- Migration transaction_items harus sudah dijalankan: php artisan migrate
+- Pastikan GEMINI_API_KEY tersedia di .env untuk fitur OCR AI.
+- Tes login sebagai Employee: edit transaksi sendiri harus berhasil; edit transaksi orang lain harus ditolak.
+- Tes login sebagai Admin: admin harus bisa mengedit transaksi semua user.
+- Tes OCR dengan nota nyata dan periksa quantity/harga sebelum menyimpan.
+
+Pemeriksaan otomatis yang dilakukan: PHP lint pada file PHP yang diubah dan node --check pada public/js/webapp.js.
+Pengujian end-to-end dengan browser, database, dan API Gemini belum dilakukan.
