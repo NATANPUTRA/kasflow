@@ -480,6 +480,15 @@
                     const token = d?.token ?? d?.data?.token;
                     const user = d?.user ?? d?.data?.user;
 
+                    console.log("KASFLOW LOGIN DEBUG", {
+                        responseKeys: Object.keys(res || {}),
+                        dataKeys: Object.keys(res?.data || {}),
+                        tokenFound: !!token,
+                        userFound: !!user,
+                        userId: user?.id,
+                        userRole: user?.role
+                    });
+
                     if (!token || !user || !user.id || !user.role) {
                         throw new Error("Data login tidak lengkap dari server.");
                     }
