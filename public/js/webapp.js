@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
     // PERBAIKAN: cegah script dimuat/dijalankan dua kali (dua IIFE = dua state,
     // dua render dan dua timer yang saling menimpa isi halaman).
     if (window.__kasflowAppLoaded) return;
@@ -478,23 +478,16 @@
 
                     const d = res?.data ?? res;
                     const token = d?.token ?? d?.data?.token;
+                    const user = d?.user ?? d?.data?.user;
 
-                    if (!token) {
-                        throw new Error("Token login tidak ditemukan dari server.");
+                    if (!token || !user || !user.id || !user.role) {
+                        throw new Error("Data login tidak lengkap dari server.");
                     }
 
                     state.token = token;
-                    localStorage.setItem("kasflow_token", token);
-
-                    const userResponse = await api("/user");
-                    const userData = getData(userResponse);
-                    const user = userData?.user ?? userData;
-
-                    if (!user || !user.id || !user.role) {
-                        throw new Error("Data pengguna tidak valid dari server.");
-                    }
-
                     state.user = user;
+
+                    localStorage.setItem("kasflow_token", token);
                     localStorage.setItem("kasflow_user", JSON.stringify(user));
                     state.page = "dashboard";
                     state.pageNo = 1;
