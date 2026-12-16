@@ -476,19 +476,29 @@
                         }),
                     });
 
-                    const d = getData(res);
+                    const d = res?.data ?? res;
+                    const token = d?.token ?? d?.data?.token;
 
-                    state.token = d.token;
-                    state.user = d.user;
+                    if (!token) {
+                        throw new Error("Token login tidak ditemukan dari server.");
+                    }
+
+                    state.token = token;
+                    localStorage.setItem("kasflow_token", token);
+
+                    const userResponse = await api("/user");
+                    const userData = getData(userResponse);
+                    const user = userData?.user ?? userData;
+
+                    if (!user || !user.id || !user.role) {
+                        throw new Error("Data pengguna tidak valid dari server.");
+                    }
+
+                    state.user = user;
+                    localStorage.setItem("kasflow_user", JSON.stringify(user));
                     state.page = "dashboard";
                     state.pageNo = 1;
                     state.filters = {};
-
-                    localStorage.setItem("kasflow_token", state.token);
-                    localStorage.setItem(
-                        "kasflow_user",
-                        JSON.stringify(state.user),
-                    );
 
                     await renderShell();
                     startAutoUpdate();
@@ -1302,11 +1312,29 @@
         });
     }
 
-    async function getCategories() {
-        const r = await api("/categories");
-        state.categories = getData(r) || [];
+   async function getCategories(forceRefresh = false) {
+    if (!forceRefresh && Array.isArray(state.categories)) {
         return state.categories;
     }
+
+    const response = await api("/categories");
+    const payload = getData(response);
+
+    let categories = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+            ? payload.data
+            : null;
+
+    if (!categories) {
+        throw new Error(
+            "Format respons kategori dari server tidak valid. Periksa API /categories."
+        );
+    }
+
+    state.categories = categories;
+    return categories;
+}
 
     async function categoriesPage(root) {
         const pageAtStart = state.page;
