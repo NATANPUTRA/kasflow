@@ -1315,7 +1315,7 @@
     }
 
    async function getCategories(forceRefresh = false) {
-    if (!forceRefresh && Array.isArray(state.categories)) {
+    if (!forceRefresh && state.categories.length > 0) {
         return state.categories;
     }
 
